@@ -57,10 +57,12 @@ export async function POST(request: Request) {
       console.log("Webhook received");
 
       const sender = incomingData.senderPhoneNumber;
+      const senderName = incomingData.senderName;
       const text = incomingData.messageText;
 
-      console.log("Sender:", sender);
-      console.log("Message:", text);
+      console.log("Sender Name:", senderName);
+      console.log("Sender Phone:", sender);
+      console.log("Incoming Message:", text);
 
       // Meta sends a dummy test payload with this specific number when you click "Test" in the dashboard.
       // We should ignore it because we cannot reply to it.
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
       }
 
       // 2. Prepare the automated reply
-      const replyText = "Hello 👋 Welcome! How can I help you today?";
+      const replyText = `Hi ${senderName}! 👋\n\nWelcome to Chatling.\n\nI'm your AI assistant.\n\nI can help you with:\n\n• Product Information\n• Pricing\n• Features\n• Technical Questions\n• Booking a Demo\n\nHow can I assist you today?`;
 
       console.log("Calling sendWhatsAppMessage...");
       console.log("Replying to:", sender);
