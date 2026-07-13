@@ -22,15 +22,19 @@ export async function GET(request: Request) {
 
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
 
-  // Check if mode and token are present, and if the token matches the environment variable
-  if (mode === 'subscribe' && token === verifyToken) {
-    console.log('Webhook verified successfully.');
-    // Must return the challenge string directly as text/plain
-    return new NextResponse(challenge, { status: 200 });
-  } else {
-    // If verification fails, return 403 Forbidden
-    return new NextResponse('Forbidden', { status: 403 });
+  if (!mode || !token) {
+    return NextResponse.json(
+      { message: "WhatsApp Webhook Endpoint is running" },
+      { status: 200 }
+    );
   }
+
+  if (mode === "subscribe" && token === verifyToken) {
+    console.log('Webhook verified successfully.');
+    return new NextResponse(challenge, { status: 200 });
+  }
+
+  return new NextResponse("Forbidden", { status: 403 });
 }
 
 /**
