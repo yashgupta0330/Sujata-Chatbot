@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 
 export default function Home() {
   return (
@@ -28,6 +29,14 @@ export default function Home() {
             <li>Under <strong>Webhook fields</strong>, click <strong>Manage</strong> and subscribe to the <code>messages</code> field.</li>
           </ol>
         </section>
+        <footer className="mt-12 text-center text-sm text-gray-500">
+          <p>
+            &copy; {new Date().getFullYear()} Chatling. All rights reserved.{' '}
+            <Link href="/privacy-policy" className="text-blue-500 hover:underline">
+              Privacy Policy
+            </Link>
+          </p>
+        </footer>
       </div>
     </main>
   );
