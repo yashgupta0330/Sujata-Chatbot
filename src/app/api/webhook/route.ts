@@ -10,6 +10,11 @@ import { sendWhatsAppMessage } from '../../../utils/whatsappHelper';
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
+  console.log("GET HIT");
+  console.log("Mode:", searchParams.get("hub.mode"));
+  console.log("Token:", searchParams.get("hub.verify_token"));
+  console.log("Challenge:", searchParams.get("hub.challenge"));
+
   // Extract verification parameters from the query string
   const mode = searchParams.get('hub.mode');
   const token = searchParams.get('hub.verify_token');
@@ -34,6 +39,8 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   console.log("🔥 WEBHOOK HIT");
+  console.log("Phone Number ID:", process.env.WHATSAPP_PHONE_NUMBER_ID);
+  console.log("Token (first 20 chars):", process.env.WHATSAPP_TOKEN?.slice(0,20) || process.env.WHATSAPP_ACCESS_TOKEN?.slice(0,20));
 
   try {
     const body = await request.json();
@@ -43,15 +50,29 @@ export async function POST(request: Request) {
     const incomingData = extractIncomingMessage(body);
 
     if (incomingData) {
-      const { senderPhoneNumber, messageText } = incomingData;
-      console.log(`📥 Received message from ${senderPhoneNumber}: "${messageText}"`);
+      console.log("Webhook received");
+
+      const sender = incomingData.senderPhoneNumber;
+      const text = incomingData.messageText;
+
+      console.log("Sender:", sender);
+      console.log("Message:", text);
+
+      // Meta sends a dummy test payload with this specific number when you click "Test" in the dashboard.
+      // We should ignore it because we cannot reply to it.
+      if (sender === "16315551181") {
+        console.log("⏭️ Ignored Meta Dashboard test payload.");
+        return NextResponse.json({ ok: true });
+      }
 
       // 2. Prepare the automated reply
       const replyText = "Hello 👋 Welcome! How can I help you today?";
 
-      // 3. Send the automated reply (non-blocking if we wanted, but we'll await it to ensure it goes through)
-      // Note: Meta requires a 200 OK within 20 seconds.
-      await sendWhatsAppMessage(senderPhoneNumber, replyText);
+      console.log("Calling sendWhatsAppMessage...");
+      console.log("Replying to:", sender);
+      // 3. Send the automated reply
+      const apiResponse = await sendWhatsAppMessage(sender, replyText);
+      console.log("Graph API response:", apiResponse);
     } else {
       console.log("⏭️ Webhook event ignored (not a user text message).");
     }
