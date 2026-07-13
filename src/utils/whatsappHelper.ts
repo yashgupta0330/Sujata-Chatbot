@@ -14,8 +14,8 @@ export async function sendWhatsAppMessage(recipientPhoneNumber: string, messageT
       throw new Error('Missing WhatsApp environment variables (WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID).');
     }
 
-    // 2. Official Meta Endpoint (v25.0)
-    const url = `https://graph.facebook.com/v25.0/${phoneNumberId}/messages`;
+    // 2. Official Meta Endpoint (v21.0)
+    const url = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
 
     // 3. Construct the payload according to Meta's API specifications
     const payload = {
