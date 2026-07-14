@@ -166,11 +166,8 @@ export async function POST(request: Request) {
         } else if (buttonReplyId === 'CONFIRM_NUMBER') {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendProductCategoryList(sender);
-        } else if (['SERVICE_REQUEST'].includes(buttonReplyId)) {
+        } else if (['SERVICE_REQUEST', 'TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
           await sendUpdateConfirm(sender, senderName);
-        } else if (['TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
-          await sendWhatsAppMessage(sender, "This feature is coming soon.");
-          userStates.set(sender, { step: 'idle' });
         } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendProductCategoryList(sender);
