@@ -10,8 +10,8 @@ import {
 const userStates = new Map<string, { step: string }>();
 
 // Helper functions to send menus to keep code dry
-async function sendInitialGreeting(sender: string) {
-  const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
+async function sendInitialGreeting(sender: string, senderName: string) {
+  const replyText = `Dear ${senderName}, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with`;
   const buttons = [
     { id: "SERVICE_REQUEST", title: "Service Request" },
     { id: "TRACK_TICKET", title: "Track Ticket Status" },
@@ -21,8 +21,8 @@ async function sendInitialGreeting(sender: string) {
   userStates.set(sender, { step: 'awaiting_initial_selection' });
 }
 
-async function sendUpdateConfirm(sender: string) {
-  const replyText = `Check with the user that the calling number is your registered number or not?\n\n+${sender}`;
+async function sendUpdateConfirm(sender: string, senderName: string) {
+  const replyText = `Dear ${senderName},\n\nIs the following number your registered mobile number with us?\n\n+${sender}\n\nTo continue with this number, please click Confirm. If you would like to use a different number, please click Update.`;
   const buttons = [
     { id: "CONFIRM_NUMBER", title: "Confirm" },
     { id: "UPDATE_NUMBER", title: "Update" }
@@ -159,12 +159,12 @@ export async function POST(request: Request) {
 
       if (messageType === 'interactive' && buttonReplyId) {
         if (buttonReplyId === 'UPDATE_NUMBER') {
-          const replyText = "Dear Customer,\n\nWe are from Customer Care Team of brand SUJATA . It seems you are connecting with us for the first time.\n\nWe will support you to proceed further for service related activity .\n\nPlease Enter your Full Name -\n\nFirst Name <SPACE> Last Name\n\nFor Example- Rahul Dravid";
+          const replyText = `Dear ${senderName},\n\nWe are from Customer Care Team of brand SUJATA . It seems you are connecting with us for the first time.\n\nWe will support you to proceed further for service related activity .\n\nPlease Enter your Full Name -\n\nFirst Name <SPACE> Last Name\n\nFor Example- Rahul Dravid`;
           console.log("Calling sendWhatsAppMessage for Update Number...");
           await sendWhatsAppMessage(sender, replyText);
           userStates.set(sender, { step: 'awaiting_name' });
         } else if (buttonReplyId === 'CONFIRM_NUMBER') {
-          await sendInitialGreeting(sender);
+          await sendInitialGreeting(sender, senderName);
         } else if (['SERVICE_REQUEST'].includes(buttonReplyId)) {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendProductCategoryList(sender);
@@ -172,7 +172,7 @@ export async function POST(request: Request) {
           await sendWhatsAppMessage(sender, "This feature is coming soon.");
           userStates.set(sender, { step: 'idle' });
         } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
-          await sendInitialGreeting(sender);
+          await sendInitialGreeting(sender, senderName);
         } else {
           console.log("Unknown button reply ID:", buttonReplyId);
         }
@@ -191,7 +191,7 @@ export async function POST(request: Request) {
         
         if (textStr === '0') {
            // Simplest go-back logic is to reset to the main menu (number confirmation)
-           await sendUpdateConfirm(sender);
+           await sendUpdateConfirm(sender, senderName);
         } else if (state === 'awaiting_name') {
           userStates.set(sender, { step: 'awaiting_pincode' });
           await sendWhatsAppMessage(sender, "Thank you. Request you to please enter your PINCODE");
@@ -201,15 +201,15 @@ export async function POST(request: Request) {
         } else if (state === 'awaiting_address') {
           await sendAddressConfirmation(sender);
         } else if (state === 'idle') {
-          await sendUpdateConfirm(sender);
+          await sendUpdateConfirm(sender, senderName);
         } else {
           // If the state is awaiting a menu selection, send the error and resend the menu.
           await sendWhatsAppMessage(sender, "Sorry. I didn't understand your response. Can you please make a selection below?");
           
           if (state === 'awaiting_initial_selection') {
-            await sendInitialGreeting(sender);
+            await sendInitialGreeting(sender, senderName);
           } else if (state === 'awaiting_update_confirm') {
-            await sendUpdateConfirm(sender);
+            await sendUpdateConfirm(sender, senderName);
           } else if (state === 'awaiting_address_confirmation') {
             await sendAddressConfirmation(sender);
           } else if (state === 'awaiting_product_category') {
@@ -217,7 +217,7 @@ export async function POST(request: Request) {
           } else if (state === 'awaiting_fan_category') {
             await sendFanCategoryList(sender);
           } else {
-            await sendInitialGreeting(sender);
+            await sendInitialGreeting(sender, senderName);
           }
         }
       } else {
