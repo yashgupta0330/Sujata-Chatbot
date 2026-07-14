@@ -164,15 +164,16 @@ export async function POST(request: Request) {
           await sendWhatsAppMessage(sender, replyText);
           userStates.set(sender, { step: 'awaiting_name' });
         } else if (buttonReplyId === 'CONFIRM_NUMBER') {
-          await sendInitialGreeting(sender, senderName);
-        } else if (['SERVICE_REQUEST'].includes(buttonReplyId)) {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendProductCategoryList(sender);
+        } else if (['SERVICE_REQUEST'].includes(buttonReplyId)) {
+          await sendUpdateConfirm(sender, senderName);
         } else if (['TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
           await sendWhatsAppMessage(sender, "This feature is coming soon.");
           userStates.set(sender, { step: 'idle' });
         } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
-          await sendInitialGreeting(sender, senderName);
+          await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
+          await sendProductCategoryList(sender);
         } else {
           console.log("Unknown button reply ID:", buttonReplyId);
         }
@@ -190,8 +191,8 @@ export async function POST(request: Request) {
         const textStr = text.trim();
         
         if (textStr === '0') {
-           // Simplest go-back logic is to reset to the main menu (number confirmation)
-           await sendUpdateConfirm(sender, senderName);
+           // Simplest go-back logic is to reset to the main menu
+           await sendInitialGreeting(sender, senderName);
         } else if (state === 'awaiting_name') {
           userStates.set(sender, { step: 'awaiting_pincode' });
           await sendWhatsAppMessage(sender, "Thank you. Request you to please enter your PINCODE");
@@ -201,11 +202,11 @@ export async function POST(request: Request) {
         } else if (state === 'awaiting_address') {
           await sendAddressConfirmation(sender);
         } else if (state === 'idle') {
-          await sendUpdateConfirm(sender, senderName);
+          await sendInitialGreeting(sender, senderName);
         } else {
           // If the user sends an unexpected text message during a workflow, 
-          // just restart the flow by sending the initial number confirmation.
-          await sendUpdateConfirm(sender, senderName);
+          // just restart the flow by sending the initial greeting.
+          await sendInitialGreeting(sender, senderName);
         }
       } else {
          // other messages like image, audio etc.
