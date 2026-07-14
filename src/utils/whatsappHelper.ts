@@ -130,3 +130,75 @@ export async function sendWhatsAppInteractiveButtonsMessage(
     throw error;
   }
 }
+
+/**
+ * Reusable helper function to send an interactive list message using the Meta Cloud API.
+ * 
+ * @param recipientPhoneNumber The phone number of the user to send the message to
+ * @param bodyText The text content of the message body
+ * @param buttonText The text for the main button that opens the list
+ * @param sections An array of sections, each containing a title and rows
+ */
+export async function sendWhatsAppInteractiveListMessage(
+  recipientPhoneNumber: string,
+  bodyText: string,
+  buttonText: string,
+  sections: { title?: string; rows: { id: string; title: string; description?: string }[] }[]
+) {
+  try {
+    const token = process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN;
+    const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+
+    if (!token || !phoneNumberId) {
+      throw new Error('Missing WhatsApp environment variables (WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID).');
+    }
+
+    const url = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
+
+    const payload = {
+      messaging_product: 'whatsapp',
+      to: recipientPhoneNumber,
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: {
+          text: bodyText,
+        },
+        action: {
+          button: buttonText,
+          sections: sections.map(section => ({
+            title: section.title,
+            rows: section.rows.map(row => ({
+              id: row.id,
+              title: row.title,
+              description: row.description,
+            })),
+          })),
+        },
+      },
+    };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const responseData = await response.json();
+
+    if (!response.ok) {
+      console.error(`❌ Failed to send WhatsApp interactive list message. Status: ${response.status}`);
+      console.error('Graph API Error Response:', JSON.stringify(responseData, null, 2));
+      throw new Error(`Graph API error: ${response.statusText}`);
+    }
+
+    console.log(`✅ Successfully sent WhatsApp interactive list message to ${recipientPhoneNumber}.`);
+    return responseData;
+  } catch (error) {
+    console.error('❌ Error inside sendWhatsAppInteractiveListMessage:', error);
+    throw error;
+  }
+}

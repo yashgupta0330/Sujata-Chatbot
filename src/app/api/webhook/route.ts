@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { extractIncomingMessage } from "../../../utils/payloadParser";
 // Import removed
-import { sendWhatsAppInteractiveButtonsMessage } from "../../../utils/whatsappHelper";
+import { 
+  sendWhatsAppMessage, 
+  sendWhatsAppInteractiveButtonsMessage, 
+  sendWhatsAppInteractiveListMessage 
+} from "../../../utils/whatsappHelper";
 
 /**
  * GET handler for Meta webhook verification.
@@ -64,6 +68,8 @@ export async function POST(request: Request) {
       const senderName = incomingData.senderName;
       const text = incomingData.messageText;
       const buttonReplyId = incomingData.buttonReplyId;
+      const listReplyId = incomingData.listReplyId;
+      const listReplyTitle = incomingData.listReplyTitle;
       const messageType = incomingData.messageType;
 
       console.log("Sender Name:", senderName);
@@ -79,16 +85,42 @@ export async function POST(request: Request) {
       }
 
       if (messageType === 'interactive' && buttonReplyId) {
-        // Handle button clicks
-        const replyText = "Dear Customer\ncurrent number se continue krna hai toh click confirm and number change krna hai toh update";
-        const buttons = [
-          { id: "CONFIRM_NUMBER", title: "Confirm" },
-          { id: "UPDATE_NUMBER", title: "Update" }
-        ];
-        
-        console.log("Calling sendWhatsAppInteractiveButtonsMessage for button reply...");
-        const apiResponse = await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
-        console.log("Graph API response:", apiResponse);
+        if (buttonReplyId === 'UPDATE_NUMBER') {
+          const replyText = "Dear Customer,\n\nWe are from Customer Care Team of brand SUJATA . It seems you are connecting with us for the first time.\n\nWe will support you to proceed further for service related activity .\n\nPlease Enter your Full Name -\n\nFirst Name <SPACE> Last Name\n\nFor Example- Rahul Dravid";
+          console.log("Calling sendWhatsAppMessage for Update Number...");
+          await sendWhatsAppMessage(sender, replyText);
+        } else if (buttonReplyId === 'CONFIRM_NUMBER') {
+          console.log("Calling sendWhatsAppMessage & sendWhatsAppInteractiveListMessage for Confirm Number...");
+          await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
+          
+          const listBodyText = "Please\n✅Select the product category";
+          const listButtonText = "Product Category";
+          const sections = [
+            {
+              title: "Product Category",
+              rows: [
+                { id: "CAT_FAN", title: "Fan" },
+                { id: "CAT_APPLIANCES", title: "Appliances" },
+                { id: "CAT_WATER_HEATER", title: "Water Heater" },
+                { id: "CAT_COOKTOP_CHIMNEY", title: "Cooktop & Chimney" }
+              ]
+            }
+          ];
+          await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+        } else if (['SERVICE_REQUEST', 'TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
+          const replyText = "Dear Customer,\nTo continue with your current registered number, please click Confirm. If you would like to change your number, please click Update.";
+          const buttons = [
+            { id: "CONFIRM_NUMBER", title: "Confirm" },
+            { id: "UPDATE_NUMBER", title: "Update" }
+          ];
+          console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial menu selection...");
+          await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+        } else {
+          console.log("Unknown button reply ID:", buttonReplyId);
+        }
+      } else if (messageType === 'interactive' && listReplyId) {
+        console.log("List Item Selected:", listReplyTitle, "(ID:", listReplyId, ")");
+        await sendWhatsAppMessage(sender, `You selected: ${listReplyTitle}. We will connect you shortly.`);
       } else {
         // Send initial greeting for any text message
         const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
@@ -99,8 +131,7 @@ export async function POST(request: Request) {
         ];
 
         console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial greeting...");
-        const apiResponse = await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
-        console.log("Graph API response:", apiResponse);
+        await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
       }
     } else {
       console.log("⏭️ Webhook event ignored (not a user text message).");

@@ -24,16 +24,26 @@ export function extractIncomingMessage(payload: WhatsAppWebhookPayload) {
     let messageText = null;
     let buttonReplyId = null;
     let buttonReplyTitle = null;
+    let listReplyId = null;
+    let listReplyTitle = null;
+    let listReplyDescription = null;
 
     if (message.type === 'text') {
       messageText = message.text?.body;
-    } else if (message.type === 'interactive' && message.interactive?.type === 'button_reply') {
-      buttonReplyId = message.interactive.button_reply?.id;
-      buttonReplyTitle = message.interactive.button_reply?.title;
-      messageText = buttonReplyTitle; // We can use the button title as text, or keep it separate
+    } else if (message.type === 'interactive') {
+      if (message.interactive?.type === 'button_reply') {
+        buttonReplyId = message.interactive.button_reply?.id;
+        buttonReplyTitle = message.interactive.button_reply?.title;
+        messageText = buttonReplyTitle; // We can use the button title as text, or keep it separate
+      } else if (message.interactive?.type === 'list_reply') {
+        listReplyId = message.interactive.list_reply?.id;
+        listReplyTitle = message.interactive.list_reply?.title;
+        listReplyDescription = message.interactive.list_reply?.description;
+        messageText = listReplyTitle;
+      }
     }
 
-    if (!senderPhoneNumber || (!messageText && !buttonReplyId)) {
+    if (!senderPhoneNumber || (!messageText && !buttonReplyId && !listReplyId)) {
       return null;
     }
 
@@ -43,6 +53,9 @@ export function extractIncomingMessage(payload: WhatsAppWebhookPayload) {
       messageText,
       buttonReplyId,
       buttonReplyTitle,
+      listReplyId,
+      listReplyTitle,
+      listReplyDescription,
       messageType: message.type,
     };
   } catch (error) {
