@@ -7,6 +7,9 @@ import {
   sendWhatsAppInteractiveListMessage 
 } from "../../../utils/whatsappHelper";
 
+// In-memory state store for POC (Note: This will reset if the server restarts)
+const userStates = new Map<string, { step: string }>();
+
 /**
  * GET handler for Meta webhook verification.
  * Meta sends a GET request to verify the endpoint during setup.
@@ -89,6 +92,7 @@ export async function POST(request: Request) {
           const replyText = "Dear Customer,\n\nWe are from Customer Care Team of brand SUJATA . It seems you are connecting with us for the first time.\n\nWe will support you to proceed further for service related activity .\n\nPlease Enter your Full Name -\n\nFirst Name <SPACE> Last Name\n\nFor Example- Rahul Dravid";
           console.log("Calling sendWhatsAppMessage for Update Number...");
           await sendWhatsAppMessage(sender, replyText);
+          userStates.set(sender, { step: 'awaiting_name' });
         } else if (buttonReplyId === 'CONFIRM_NUMBER') {
           console.log("Calling sendWhatsAppMessage & sendWhatsAppInteractiveListMessage for Confirm Number...");
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
@@ -115,23 +119,82 @@ export async function POST(request: Request) {
           ];
           console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial menu selection...");
           await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+        } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
+          console.log("Calling sendWhatsAppMessage & sendWhatsAppInteractiveListMessage for Address confirmation...");
+          await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
+          
+          const listBodyText = "Please\n✅Select the product category";
+          const listButtonText = "Product Category";
+          const sections = [
+            {
+              title: "Product Category",
+              rows: [
+                { id: "CAT_FAN", title: "Fan" },
+                { id: "CAT_APPLIANCES", title: "Appliances" },
+                { id: "CAT_WATER_HEATER", title: "Water Heater" },
+                { id: "CAT_COOKTOP_CHIMNEY", title: "Cooktop & Chimney" }
+              ]
+            }
+          ];
+          await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
         } else {
           console.log("Unknown button reply ID:", buttonReplyId);
         }
       } else if (messageType === 'interactive' && listReplyId) {
         console.log("List Item Selected:", listReplyTitle, "(ID:", listReplyId, ")");
-        await sendWhatsAppMessage(sender, `You selected: ${listReplyTitle}. We will connect you shortly.`);
+        
+        if (listReplyId === 'CAT_FAN') {
+          await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
+          
+          const listBodyText = "Please\nselect the fan category";
+          const listButtonText = "Product Category";
+          const sections = [
+            {
+              title: "Product Category",
+              rows: [
+                { id: "FAN_CEILING", title: "Ceiling Fan" },
+                { id: "FAN_TABLE", title: "Table Fan" },
+                { id: "FAN_WALL", title: "Wall Fan" },
+                { id: "FAN_PEDESTAL", title: "Pedestal Fan" },
+                { id: "FAN_FARRATA", title: "Farrata Fan" },
+                { id: "FAN_VENTILATION", title: "Ventilation Fan" }
+              ]
+            }
+          ];
+          
+          console.log("Calling sendWhatsAppInteractiveListMessage for Fan Category...");
+          await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+        } else {
+          await sendWhatsAppMessage(sender, `You selected: ${listReplyTitle}. We will connect you shortly.`);
+        }
       } else {
-        // Send initial greeting for any text message
-        const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
-        const buttons = [
-          { id: "SERVICE_REQUEST", title: "Service Request" },
-          { id: "TRACK_TICKET", title: "Track Ticket Status" },
-          { id: "ENQUIRY", title: "Enquiry" }
-        ];
+        const state = userStates.get(sender);
+        
+        if (state?.step === 'awaiting_name') {
+          userStates.set(sender, { step: 'awaiting_pincode' });
+          await sendWhatsAppMessage(sender, "Thank you. Request you to please enter your PINCODE");
+        } else if (state?.step === 'awaiting_pincode') {
+          userStates.set(sender, { step: 'awaiting_address' });
+          await sendWhatsAppMessage(sender, "Thanks, please type your full address and press send\n\nPlease use \"comma\" and enter the full address before you press the send button\n\nFor Example:\nFlat No 4, Yatrinivas, MG Road, Baroda, Pincode- 425612.");
+        } else if (state?.step === 'awaiting_address') {
+          userStates.set(sender, { step: 'idle' });
+          const buttons = [
+            { id: "ADDRESS_YES", title: "Yes" },
+            { id: "ADDRESS_NO", title: "No" }
+          ];
+          await sendWhatsAppInteractiveButtonsMessage(sender, "Would you like to set this address as permanent?", buttons);
+        } else {
+          // Send initial greeting for any text message
+          const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
+          const buttons = [
+            { id: "SERVICE_REQUEST", title: "Service Request" },
+            { id: "TRACK_TICKET", title: "Track Ticket Status" },
+            { id: "ENQUIRY", title: "Enquiry" }
+          ];
 
-        console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial greeting...");
-        await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+          console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial greeting...");
+          await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+        }
       }
     } else {
       console.log("⏭️ Webhook event ignored (not a user text message).");
