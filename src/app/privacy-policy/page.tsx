@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800 font-sans selection:bg-blue-200">
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
+      <div className="max-w-300 mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
         
         {/* Header */}
         <div className="mb-12 max-w-3xl">
@@ -69,7 +69,7 @@ export default function PrivacyPolicyPage() {
             <section id="introduction">
               <h2 className="mt-0">1. Introduction</h2>
               <p>
-                Welcome to Chatling ("we," "our," or "us"). We provide an AI-powered WhatsApp chatbot platform designed to help businesses automate and manage customer conversations. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you visit our website, use our platform, or interact with our services (collectively, the "Services").
+                Welcome to Chatling (&quot;we,&quot; &quot;our,&quot; or &quot;us&quot;). We provide an AI-powered WhatsApp chatbot platform designed to help businesses automate and manage customer conversations. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you visit our website, use our platform, or interact with our services (collectively, the &quot;Services&quot;).
               </p>
               <p>
                 By accessing or using our Services, you signify that you have read, understood, and agree to our collection, storage, use, and disclosure of your personal information as described in this Privacy Policy.
@@ -104,10 +104,10 @@ export default function PrivacyPolicyPage() {
             <section id="whatsapp-meta-compliance">
               <h2>4. WhatsApp & Meta Platform Compliance</h2>
               <p>
-                Chatling integrates directly with the official Meta WhatsApp Cloud API. By using our Services, you acknowledge that message transmission is subject to Meta's privacy policies and terms of service. 
+                Chatling integrates directly with the official Meta WhatsApp Cloud API. By using our Services, you acknowledge that message transmission is subject to Meta&apos;s privacy policies and terms of service. 
               </p>
               <p>
-                <strong>Client Responsibility:</strong> As a business using Chatling, you act as the Data Controller for your customers' data. You remain solely responsible for obtaining necessary consents from your end-users, maintaining your own privacy policies, and complying with all applicable privacy laws (such as GDPR, CCPA) regarding the conversations you process through our platform.
+                <strong>Client Responsibility:</strong> As a business using Chatling, you act as the Data Controller for your customers&apos; data. You remain solely responsible for obtaining necessary consents from your end-users, maintaining your own privacy policies, and complying with all applicable privacy laws (such as GDPR, CCPA) regarding the conversations you process through our platform.
               </p>
             </section>
 
@@ -131,7 +131,7 @@ export default function PrivacyPolicyPage() {
             <section id="third-party-services">
               <h2>7. Third-Party Services</h2>
               <p>
-                Our platform utilizes third-party APIs (including Meta's WhatsApp Cloud API and generative AI providers) to deliver its core functionality. These third parties have their own privacy policies governing how they handle data. We encourage you to review the privacy policies of any third-party services integrated into your Chatling workflows.
+                Our platform utilizes third-party APIs (including Meta&apos;s WhatsApp Cloud API and generative AI providers) to deliver its core functionality. These third parties have their own privacy policies governing how they handle data. We encourage you to review the privacy policies of any third-party services integrated into your Chatling workflows.
               </p>
             </section>
 
@@ -170,7 +170,7 @@ export default function PrivacyPolicyPage() {
             </section>
 
             <section id="childrens-privacy">
-              <h2>12. Children's Privacy</h2>
+              <h2>12. Children&apos;s Privacy</h2>
               <p>
                 Our Services are intended for business use and are not directed to individuals under the age of 16. We do not knowingly collect personally identifiable information from anyone under 16. If we become aware that we have collected personal data from children without verification of parental consent, we take steps to remove that information from our servers.
               </p>
@@ -179,7 +179,7 @@ export default function PrivacyPolicyPage() {
             <section id="changes">
               <h2>13. Changes to This Privacy Policy</h2>
               <p>
-                We may update our Privacy Policy from time to time. We will notify you of any material changes by posting the new Privacy Policy on this page and updating the "Last Updated" date at the top. We encourage you to review this Privacy Policy periodically for any changes.
+                We may update our Privacy Policy from time to time. We will notify you of any material changes by posting the new Privacy Policy on this page and updating the &quot;Last Updated&quot; date at the top. We encourage you to review this Privacy Policy periodically for any changes.
               </p>
             </section>
 

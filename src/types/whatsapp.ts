@@ -42,10 +42,17 @@ export interface WhatsAppMessage {
   from: string;
   id: string;
   timestamp: string;
+  type: string;
   text?: {
     body: string;
   };
-  type: string;
+  interactive?: {
+    type: string;
+    button_reply?: {
+      id: string;
+      title: string;
+    };
+  };
 }
 
 export interface WhatsAppStatus {

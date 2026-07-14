@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { extractIncomingMessage } from "../../../utils/payloadParser";
-import { WhatsAppWebhookPayload } from "../../../types/whatsapp";
-import { sendWhatsAppMessage } from "../../../utils/whatsappHelper";
+// Import removed
+import { sendWhatsAppInteractiveButtonsMessage } from "../../../utils/whatsappHelper";
 
 /**
  * GET handler for Meta webhook verification.
@@ -63,10 +63,13 @@ export async function POST(request: Request) {
       const sender = incomingData.senderPhoneNumber;
       const senderName = incomingData.senderName;
       const text = incomingData.messageText;
+      const buttonReplyId = incomingData.buttonReplyId;
+      const messageType = incomingData.messageType;
 
       console.log("Sender Name:", senderName);
       console.log("Sender Phone:", sender);
       console.log("Incoming Message:", text);
+      console.log("Message Type:", messageType);
 
       // Meta sends a dummy test payload with this specific number when you click "Test" in the dashboard.
       // We should ignore it because we cannot reply to it.
@@ -75,14 +78,30 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      // 2. Prepare the automated reply
-      const replyText = `Hi ${senderName}! 👋\n\nWelcome to Chatling.\n\nI'm your AI assistant.\n\nI can help you with:\n\n• Product Information\n• Pricing\n• Features\n• Technical Questions\n• Booking a Demo\n\nHow can I assist you today?`;
+      if (messageType === 'interactive' && buttonReplyId) {
+        // Handle button clicks
+        const replyText = "Dear Customer\ncurrent number se continue krna hai toh click confirm and number change krna hai toh update";
+        const buttons = [
+          { id: "CONFIRM_NUMBER", title: "Confirm" },
+          { id: "UPDATE_NUMBER", title: "Update" }
+        ];
+        
+        console.log("Calling sendWhatsAppInteractiveButtonsMessage for button reply...");
+        const apiResponse = await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+        console.log("Graph API response:", apiResponse);
+      } else {
+        // Send initial greeting for any text message
+        const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
+        const buttons = [
+          { id: "SERVICE_REQUEST", title: "Service Request" },
+          { id: "TRACK_TICKET", title: "Track Ticket Status" },
+          { id: "ENQUIRY", title: "Enquiry" }
+        ];
 
-      console.log("Calling sendWhatsAppMessage...");
-      console.log("Replying to:", sender);
-      // 3. Send the automated reply
-      const apiResponse = await sendWhatsAppMessage(sender, replyText);
-      console.log("Graph API response:", apiResponse);
+        console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial greeting...");
+        const apiResponse = await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+        console.log("Graph API response:", apiResponse);
+      }
     } else {
       console.log("⏭️ Webhook event ignored (not a user text message).");
     }

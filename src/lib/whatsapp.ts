@@ -35,11 +35,15 @@ export async function sendTextMessage(phoneNumber: string, message: string) {
     );
 
     return response.data;
-  } catch (error: any) {
-    console.error(
-      'Error sending WhatsApp message:',
-      error.response?.data || error.message
-    );
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      console.error(
+        'Error sending WhatsApp message:',
+        error.response?.data || error.message
+      );
+    } else {
+      console.error('Error sending WhatsApp message:', error);
+    }
     throw error;
   }
 }
