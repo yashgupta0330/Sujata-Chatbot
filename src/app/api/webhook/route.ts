@@ -203,22 +203,9 @@ export async function POST(request: Request) {
         } else if (state === 'idle') {
           await sendUpdateConfirm(sender, senderName);
         } else {
-          // If the state is awaiting a menu selection, send the error and resend the menu.
-          await sendWhatsAppMessage(sender, "Sorry. I didn't understand your response. Can you please make a selection below?");
-          
-          if (state === 'awaiting_initial_selection') {
-            await sendInitialGreeting(sender, senderName);
-          } else if (state === 'awaiting_update_confirm') {
-            await sendUpdateConfirm(sender, senderName);
-          } else if (state === 'awaiting_address_confirmation') {
-            await sendAddressConfirmation(sender);
-          } else if (state === 'awaiting_product_category') {
-            await sendProductCategoryList(sender);
-          } else if (state === 'awaiting_fan_category') {
-            await sendFanCategoryList(sender);
-          } else {
-            await sendInitialGreeting(sender, senderName);
-          }
+          // If the user sends an unexpected text message during a workflow, 
+          // just restart the flow by sending the initial number confirmation.
+          await sendUpdateConfirm(sender, senderName);
         }
       } else {
          // other messages like image, audio etc.
