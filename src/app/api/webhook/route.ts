@@ -69,6 +69,28 @@ async function sendFanCategoryList(sender: string) {
   userStates.set(sender, { step: 'awaiting_fan_category' });
 }
 
+async function sendAppliancesCategoryList(sender: string) {
+  const listBodyText = "Please\nselect the appliances category";
+  const listButtonText = "Appliances Category";
+  const sections = [
+    {
+      title: "Appliances Category",
+      rows: [
+        { id: "APP_JUICER", title: "Juicer" },
+        { id: "APP_MIXER_GRINDER", title: "Mixer Grinder" },
+        { id: "APP_MIXER_BLENDER", title: "Mixer Blender" },
+        { id: "APP_JUICER_MIXER_GRINDER", title: "Juicer Mixer Grinder" },
+        { id: "APP_SANDWICH_MAKER", title: "Sandwich Maker" },
+        { id: "APP_POPUP_TOASTER", title: "Popup Toaster" },
+        { id: "APP_ELECTRIC_KETTLE", title: "Electric Kettle" },
+        { id: "APP_DRY_IRON", title: "Dry Iron" }
+      ]
+    }
+  ];
+  await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+  userStates.set(sender, { step: 'awaiting_appliances_category' });
+}
+
 async function sendAddressConfirmation(sender: string) {
   const buttons = [
     { id: "ADDRESS_YES", title: "Yes" },
@@ -185,6 +207,9 @@ export async function POST(request: Request) {
         if (listReplyId === 'CAT_FAN') {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendFanCategoryList(sender);
+        } else if (listReplyId === 'CAT_APPLIANCES') {
+          await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
+          await sendAppliancesCategoryList(sender);
         } else {
           const replyText = `Please describe the issue you are facing with your ${listReplyTitle} in detail. Our team will review your complaint and connect with you shortly.`;
           await sendWhatsAppMessage(sender, replyText);
