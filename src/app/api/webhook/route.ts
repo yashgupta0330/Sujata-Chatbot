@@ -22,7 +22,7 @@ async function sendInitialGreeting(sender: string) {
 }
 
 async function sendUpdateConfirm(sender: string) {
-  const replyText = "Dear Customer,\nTo continue with your current registered number, please click Confirm. If you would like to change your number, please click Update.";
+  const replyText = `Check with the user that the calling number is your registered number or not?\n\n+${sender}`;
   const buttons = [
     { id: "CONFIRM_NUMBER", title: "Confirm" },
     { id: "UPDATE_NUMBER", title: "Update" }
@@ -164,13 +164,15 @@ export async function POST(request: Request) {
           await sendWhatsAppMessage(sender, replyText);
           userStates.set(sender, { step: 'awaiting_name' });
         } else if (buttonReplyId === 'CONFIRM_NUMBER') {
+          await sendInitialGreeting(sender);
+        } else if (['SERVICE_REQUEST'].includes(buttonReplyId)) {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendProductCategoryList(sender);
-        } else if (['SERVICE_REQUEST', 'TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
-          await sendUpdateConfirm(sender);
+        } else if (['TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
+          await sendWhatsAppMessage(sender, "This feature is coming soon.");
+          userStates.set(sender, { step: 'idle' });
         } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
-          await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
-          await sendProductCategoryList(sender);
+          await sendInitialGreeting(sender);
         } else {
           console.log("Unknown button reply ID:", buttonReplyId);
         }
@@ -188,8 +190,8 @@ export async function POST(request: Request) {
         const textStr = text.trim();
         
         if (textStr === '0') {
-           // Simplest go-back logic is to reset to the main menu
-           await sendInitialGreeting(sender);
+           // Simplest go-back logic is to reset to the main menu (number confirmation)
+           await sendUpdateConfirm(sender);
         } else if (state === 'awaiting_name') {
           userStates.set(sender, { step: 'awaiting_pincode' });
           await sendWhatsAppMessage(sender, "Thank you. Request you to please enter your PINCODE");
@@ -199,7 +201,7 @@ export async function POST(request: Request) {
         } else if (state === 'awaiting_address') {
           await sendAddressConfirmation(sender);
         } else if (state === 'idle') {
-          await sendInitialGreeting(sender);
+          await sendUpdateConfirm(sender);
         } else {
           // If the state is awaiting a menu selection, send the error and resend the menu.
           await sendWhatsAppMessage(sender, "Sorry. I didn't understand your response. Can you please make a selection below?");
