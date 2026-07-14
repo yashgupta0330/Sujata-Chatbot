@@ -7,7 +7,7 @@ import {
 } from "../../../utils/whatsappHelper";
 
 // In-memory state store for POC (Note: This will reset if the server restarts)
-const userStates = new Map<string, { step: string }>();
+const userStates = new Map<string, { step: string; category?: string | null }>();
 
 // Helper functions to send menus to keep code dry
 async function sendInitialGreeting(sender: string, senderName: string) {
@@ -171,6 +171,11 @@ export async function POST(request: Request) {
         } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendProductCategoryList(sender);
+        } else if (buttonReplyId === 'MAIN_MENU') {
+          await sendInitialGreeting(sender, senderName);
+        } else if (buttonReplyId === 'EXIT') {
+          await sendWhatsAppMessage(sender, `Thank you for contacting Sujata Customer Care, ${senderName}. Have a great day!`);
+          userStates.set(sender, { step: 'idle' });
         } else {
           console.log("Unknown button reply ID:", buttonReplyId);
         }
@@ -181,8 +186,9 @@ export async function POST(request: Request) {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
           await sendFanCategoryList(sender);
         } else {
-          await sendWhatsAppMessage(sender, `You selected: ${listReplyTitle}. We will connect you shortly.`);
-          userStates.set(sender, { step: 'idle' });
+          const replyText = `Please describe the issue you are facing with your ${listReplyTitle} in detail. Our team will review your complaint and connect with you shortly.`;
+          await sendWhatsAppMessage(sender, replyText);
+          userStates.set(sender, { step: 'awaiting_complaint_details', category: listReplyTitle });
         }
       } else if (messageType === 'text' && text) {
         const textStr = text.trim();
@@ -198,6 +204,16 @@ export async function POST(request: Request) {
           await sendWhatsAppMessage(sender, "Thanks, please type your full address and press send\n\nPlease use \"comma\" and enter the full address before you press the send button\n\nFor Example:\nFlat No 4, Yatrinivas, MG Road, Baroda, Pincode- 425612.");
         } else if (state === 'awaiting_address') {
           await sendAddressConfirmation(sender);
+        } else if (state === 'awaiting_complaint_details') {
+          const complaintId = `CMP${Math.floor(100000000 + Math.random() * 900000000)}`;
+          const replyText = `Complaint created successfully. | Complaint ID: ${complaintId} | Status: OPEN\n\nDo you need assistance with anything else?`;
+          
+          const buttons = [
+            { id: "MAIN_MENU", title: "Main Menu" },
+            { id: "EXIT", title: "Exit" }
+          ];
+          await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+          userStates.set(sender, { step: 'awaiting_exit_choice' });
         } else if (state === 'idle') {
           await sendInitialGreeting(sender, senderName);
         } else {
