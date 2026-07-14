@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { extractIncomingMessage } from "../../../utils/payloadParser";
-// Import removed
 import { 
   sendWhatsAppMessage, 
   sendWhatsAppInteractiveButtonsMessage, 
@@ -9,6 +8,75 @@ import {
 
 // In-memory state store for POC (Note: This will reset if the server restarts)
 const userStates = new Map<string, { step: string }>();
+
+// Helper functions to send menus to keep code dry
+async function sendInitialGreeting(sender: string) {
+  const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
+  const buttons = [
+    { id: "SERVICE_REQUEST", title: "Service Request" },
+    { id: "TRACK_TICKET", title: "Track Ticket Status" },
+    { id: "ENQUIRY", title: "Enquiry" }
+  ];
+  await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+  userStates.set(sender, { step: 'awaiting_initial_selection' });
+}
+
+async function sendUpdateConfirm(sender: string) {
+  const replyText = "Dear Customer,\nTo continue with your current registered number, please click Confirm. If you would like to change your number, please click Update.";
+  const buttons = [
+    { id: "CONFIRM_NUMBER", title: "Confirm" },
+    { id: "UPDATE_NUMBER", title: "Update" }
+  ];
+  await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+  userStates.set(sender, { step: 'awaiting_update_confirm' });
+}
+
+async function sendProductCategoryList(sender: string) {
+  const listBodyText = "Please\n✅Select the product category";
+  const listButtonText = "Product Category";
+  const sections = [
+    {
+      title: "Product Category",
+      rows: [
+        { id: "CAT_FAN", title: "Fan" },
+        { id: "CAT_APPLIANCES", title: "Appliances" },
+        { id: "CAT_WATER_HEATER", title: "Water Heater" },
+        { id: "CAT_COOKTOP_CHIMNEY", title: "Cooktop & Chimney" }
+      ]
+    }
+  ];
+  await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+  userStates.set(sender, { step: 'awaiting_product_category' });
+}
+
+async function sendFanCategoryList(sender: string) {
+  const listBodyText = "Please\nselect the fan category";
+  const listButtonText = "Product Category";
+  const sections = [
+    {
+      title: "Product Category",
+      rows: [
+        { id: "FAN_CEILING", title: "Ceiling Fan" },
+        { id: "FAN_TABLE", title: "Table Fan" },
+        { id: "FAN_WALL", title: "Wall Fan" },
+        { id: "FAN_PEDESTAL", title: "Pedestal Fan" },
+        { id: "FAN_FARRATA", title: "Farrata Fan" },
+        { id: "FAN_VENTILATION", title: "Ventilation Fan" }
+      ]
+    }
+  ];
+  await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+  userStates.set(sender, { step: 'awaiting_fan_category' });
+}
+
+async function sendAddressConfirmation(sender: string) {
+  const buttons = [
+    { id: "ADDRESS_YES", title: "Yes" },
+    { id: "ADDRESS_NO", title: "No" }
+  ];
+  await sendWhatsAppInteractiveButtonsMessage(sender, "Would you like to set this address as permanent?", buttons);
+  userStates.set(sender, { step: 'awaiting_address_confirmation' });
+}
 
 /**
  * GET handler for Meta webhook verification.
@@ -87,6 +155,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      const state = userStates.get(sender)?.step || 'idle';
+
       if (messageType === 'interactive' && buttonReplyId) {
         if (buttonReplyId === 'UPDATE_NUMBER') {
           const replyText = "Dear Customer,\n\nWe are from Customer Care Team of brand SUJATA . It seems you are connecting with us for the first time.\n\nWe will support you to proceed further for service related activity .\n\nPlease Enter your Full Name -\n\nFirst Name <SPACE> Last Name\n\nFor Example- Rahul Dravid";
@@ -94,49 +164,13 @@ export async function POST(request: Request) {
           await sendWhatsAppMessage(sender, replyText);
           userStates.set(sender, { step: 'awaiting_name' });
         } else if (buttonReplyId === 'CONFIRM_NUMBER') {
-          console.log("Calling sendWhatsAppMessage & sendWhatsAppInteractiveListMessage for Confirm Number...");
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
-          
-          const listBodyText = "Please\n✅Select the product category";
-          const listButtonText = "Product Category";
-          const sections = [
-            {
-              title: "Product Category",
-              rows: [
-                { id: "CAT_FAN", title: "Fan" },
-                { id: "CAT_APPLIANCES", title: "Appliances" },
-                { id: "CAT_WATER_HEATER", title: "Water Heater" },
-                { id: "CAT_COOKTOP_CHIMNEY", title: "Cooktop & Chimney" }
-              ]
-            }
-          ];
-          await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+          await sendProductCategoryList(sender);
         } else if (['SERVICE_REQUEST', 'TRACK_TICKET', 'ENQUIRY'].includes(buttonReplyId)) {
-          const replyText = "Dear Customer,\nTo continue with your current registered number, please click Confirm. If you would like to change your number, please click Update.";
-          const buttons = [
-            { id: "CONFIRM_NUMBER", title: "Confirm" },
-            { id: "UPDATE_NUMBER", title: "Update" }
-          ];
-          console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial menu selection...");
-          await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+          await sendUpdateConfirm(sender);
         } else if (['ADDRESS_YES', 'ADDRESS_NO'].includes(buttonReplyId)) {
-          console.log("Calling sendWhatsAppMessage & sendWhatsAppInteractiveListMessage for Address confirmation...");
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
-          
-          const listBodyText = "Please\n✅Select the product category";
-          const listButtonText = "Product Category";
-          const sections = [
-            {
-              title: "Product Category",
-              rows: [
-                { id: "CAT_FAN", title: "Fan" },
-                { id: "CAT_APPLIANCES", title: "Appliances" },
-                { id: "CAT_WATER_HEATER", title: "Water Heater" },
-                { id: "CAT_COOKTOP_CHIMNEY", title: "Cooktop & Chimney" }
-              ]
-            }
-          ];
-          await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+          await sendProductCategoryList(sender);
         } else {
           console.log("Unknown button reply ID:", buttonReplyId);
         }
@@ -145,56 +179,48 @@ export async function POST(request: Request) {
         
         if (listReplyId === 'CAT_FAN') {
           await sendWhatsAppMessage(sender, "Enter 0 to go back to previous menu");
-          
-          const listBodyText = "Please\nselect the fan category";
-          const listButtonText = "Product Category";
-          const sections = [
-            {
-              title: "Product Category",
-              rows: [
-                { id: "FAN_CEILING", title: "Ceiling Fan" },
-                { id: "FAN_TABLE", title: "Table Fan" },
-                { id: "FAN_WALL", title: "Wall Fan" },
-                { id: "FAN_PEDESTAL", title: "Pedestal Fan" },
-                { id: "FAN_FARRATA", title: "Farrata Fan" },
-                { id: "FAN_VENTILATION", title: "Ventilation Fan" }
-              ]
-            }
-          ];
-          
-          console.log("Calling sendWhatsAppInteractiveListMessage for Fan Category...");
-          await sendWhatsAppInteractiveListMessage(sender, listBodyText, listButtonText, sections);
+          await sendFanCategoryList(sender);
         } else {
           await sendWhatsAppMessage(sender, `You selected: ${listReplyTitle}. We will connect you shortly.`);
+          userStates.set(sender, { step: 'idle' });
         }
-      } else {
-        const state = userStates.get(sender);
+      } else if (messageType === 'text' && text) {
+        const textStr = text.trim();
         
-        if (state?.step === 'awaiting_name') {
+        if (textStr === '0') {
+           // Simplest go-back logic is to reset to the main menu
+           await sendInitialGreeting(sender);
+        } else if (state === 'awaiting_name') {
           userStates.set(sender, { step: 'awaiting_pincode' });
           await sendWhatsAppMessage(sender, "Thank you. Request you to please enter your PINCODE");
-        } else if (state?.step === 'awaiting_pincode') {
+        } else if (state === 'awaiting_pincode') {
           userStates.set(sender, { step: 'awaiting_address' });
           await sendWhatsAppMessage(sender, "Thanks, please type your full address and press send\n\nPlease use \"comma\" and enter the full address before you press the send button\n\nFor Example:\nFlat No 4, Yatrinivas, MG Road, Baroda, Pincode- 425612.");
-        } else if (state?.step === 'awaiting_address') {
-          userStates.set(sender, { step: 'idle' });
-          const buttons = [
-            { id: "ADDRESS_YES", title: "Yes" },
-            { id: "ADDRESS_NO", title: "No" }
-          ];
-          await sendWhatsAppInteractiveButtonsMessage(sender, "Would you like to set this address as permanent?", buttons);
+        } else if (state === 'awaiting_address') {
+          await sendAddressConfirmation(sender);
+        } else if (state === 'idle') {
+          await sendInitialGreeting(sender);
         } else {
-          // Send initial greeting for any text message
-          const replyText = "Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with";
-          const buttons = [
-            { id: "SERVICE_REQUEST", title: "Service Request" },
-            { id: "TRACK_TICKET", title: "Track Ticket Status" },
-            { id: "ENQUIRY", title: "Enquiry" }
-          ];
-
-          console.log("Calling sendWhatsAppInteractiveButtonsMessage for initial greeting...");
-          await sendWhatsAppInteractiveButtonsMessage(sender, replyText, buttons);
+          // If the state is awaiting a menu selection, send the error and resend the menu.
+          await sendWhatsAppMessage(sender, "Sorry. I didn't understand your response. Can you please make a selection below?");
+          
+          if (state === 'awaiting_initial_selection') {
+            await sendInitialGreeting(sender);
+          } else if (state === 'awaiting_update_confirm') {
+            await sendUpdateConfirm(sender);
+          } else if (state === 'awaiting_address_confirmation') {
+            await sendAddressConfirmation(sender);
+          } else if (state === 'awaiting_product_category') {
+            await sendProductCategoryList(sender);
+          } else if (state === 'awaiting_fan_category') {
+            await sendFanCategoryList(sender);
+          } else {
+            await sendInitialGreeting(sender);
+          }
         }
+      } else {
+         // other messages like image, audio etc.
+         await sendWhatsAppMessage(sender, "Sorry. I didn't understand your response.");
       }
     } else {
       console.log("⏭️ Webhook event ignored (not a user text message).");
