@@ -167,8 +167,7 @@ export class HubSpotService implements ICRMProvider {
           content: params.issueDescription,
           hs_pipeline: "0",
           hs_pipeline_stage: "1", // Open stage
-          hs_ticket_priority: "HIGH",
-          source: "WhatsApp"
+          hs_ticket_priority: "HIGH"
         }
       };
 
