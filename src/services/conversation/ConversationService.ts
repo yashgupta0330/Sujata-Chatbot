@@ -11,10 +11,43 @@ interface UserState {
   productName?: string;
 }
 
-// In-memory state store (use globalThis to persist across Next.js dev fast refreshes)
-const globalForStates = globalThis as unknown as { userStates: Map<string, UserState> };
-export const userStates = globalForStates.userStates || new Map<string, UserState>();
-if (process.env.NODE_ENV !== 'production') globalForStates.userStates = userStates;
+import fs from 'fs';
+import path from 'path';
+
+// File-based state store for bulletproof Next.js local dev persistence
+const STATE_FILE = path.join(process.cwd(), 'userStates.json');
+
+function loadStates(): Record<string, UserState> {
+  try {
+    if (fs.existsSync(STATE_FILE)) {
+      const data = fs.readFileSync(STATE_FILE, 'utf-8');
+      return JSON.parse(data);
+    }
+  } catch (error) {
+    logger.error('Error reading state file', error);
+  }
+  return {};
+}
+
+function saveStates(states: Record<string, UserState>) {
+  try {
+    fs.writeFileSync(STATE_FILE, JSON.stringify(states, null, 2));
+  } catch (error) {
+    logger.error('Error writing state file', error);
+  }
+}
+
+export const userStates = {
+  get: (sender: string): UserState | undefined => {
+    const states = loadStates();
+    return states[sender];
+  },
+  set: (sender: string, state: UserState) => {
+    const states = loadStates();
+    states[sender] = state;
+    saveStates(states);
+  }
+};
 export class ConversationService {
   constructor(
     private readonly crmProvider: ICRMProvider,
