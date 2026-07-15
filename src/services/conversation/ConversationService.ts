@@ -11,9 +11,10 @@ interface UserState {
   productName?: string;
 }
 
-// In-memory state store (replace with Redis or DB in production)
-const userStates = new Map<string, UserState>();
-
+// In-memory state store (use globalThis to persist across Next.js dev fast refreshes)
+const globalForStates = globalThis as unknown as { userStates: Map<string, UserState> };
+export const userStates = globalForStates.userStates || new Map<string, UserState>();
+if (process.env.NODE_ENV !== 'production') globalForStates.userStates = userStates;
 export class ConversationService {
   constructor(
     private readonly crmProvider: ICRMProvider,

@@ -100,9 +100,7 @@ export class HubSpotService implements ICRMProvider {
       properties: {
         firstname: firstName,
         phone: phone,
-        whatsapp_number: phone,
-        hs_lead_status: "NEW",
-        source: "WhatsApp Chatbot"
+        hs_lead_status: "NEW"
       }
     };
 
