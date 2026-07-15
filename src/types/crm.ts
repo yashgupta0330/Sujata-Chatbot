@@ -27,5 +27,5 @@ export interface TicketCreationParams {
   productId: string;
   productName: string;
   issueDescription: string;
-  source: string;
+  source?: string;
 }

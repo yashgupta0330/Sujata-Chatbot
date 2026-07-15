@@ -13,9 +13,10 @@ interface UserState {
 
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 
-// File-based state store for bulletproof Next.js local dev persistence
-const STATE_FILE = path.join(process.cwd(), 'userStates.json');
+// File-based state store in temp dir to prevent Next.js Fast Refresh loops
+const STATE_FILE = path.join(os.tmpdir(), 'whatsapp_poc_userStates.json');
 
 function loadStates(): Record<string, UserState> {
   try {
@@ -48,13 +49,25 @@ export const userStates = {
     saveStates(states);
   }
 };
+export interface IncomingData {
+  senderPhoneNumber: string;
+  senderName: string;
+  messageText?: string | null;
+  buttonReplyId?: string | null;
+  buttonReplyTitle?: string | null;
+  listReplyId?: string | null;
+  listReplyTitle?: string | null;
+  listReplyDescription?: string | null;
+  messageType: string;
+}
+
 export class ConversationService {
   constructor(
     private readonly crmProvider: ICRMProvider,
     private readonly whatsappService: WhatsAppService
   ) {}
 
-  public async handleIncomingMessage(incomingData: any) {
+  public async handleIncomingMessage(incomingData: IncomingData) {
     const sender = incomingData.senderPhoneNumber;
     const senderName = incomingData.senderName;
     const text = incomingData.messageText?.trim();
@@ -73,7 +86,34 @@ export class ConversationService {
         userStates.set(sender, state);
       }
 
-      // 2. Initial Routing & Contact Lookup
+      // 2. Stateless Interactive Routing (Bypass IDLE check if button clicked)
+      if (messageType === 'interactive') {
+        if (buttonReplyId === 'SERVICE_REQUEST') {
+          await this.sendCategoriesList(sender);
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_CATEGORY' });
+          return;
+        }
+
+        if (listReplyId?.startsWith('CAT_')) {
+          const categoryId = listReplyId.replace('CAT_', '');
+          state.category = listReplyTitle || undefined; // Store title or ID
+          await this.whatsappService.sendTextMessage(sender, "Enter 0 to go back to previous menu");
+          await this.sendProductsList(sender, categoryId);
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_PRODUCT' });
+          return;
+        }
+
+        if (listReplyId?.startsWith('PROD_')) {
+          const productId = listReplyId.replace('PROD_', '');
+          state.productId = productId;
+          state.productName = listReplyTitle || undefined;
+          await this.whatsappService.sendTextMessage(sender, `Please describe the issue you are facing with your ${listReplyTitle} in detail.`);
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_DESCRIPTION' });
+          return;
+        }
+      }
+
+      // 3. Initial Routing & Contact Lookup
       if (state.step === 'IDLE' || !state.contactId) {
         const contact = await this.crmProvider.searchContactByPhone(sender);
         
@@ -93,42 +133,14 @@ export class ConversationService {
         }
       }
 
-      // 3. State Machine processing
+      // 4. State Machine processing (Text inputs)
       if (state.step === 'ONBOARDING_NAME' && messageType === 'text') {
-        const newContact = await this.crmProvider.createContact(text, sender);
+        const newContact = await this.crmProvider.createContact(text!, sender);
         state.contactId = newContact.id;
         await this.whatsappService.sendTextMessage(sender, `Thank you, ${newContact.firstName}. Your profile has been created.`);
         await this.sendMainMenu(sender, newContact.firstName);
         userStates.set(sender, { ...state, step: 'MAIN_MENU' });
         return;
-      }
-
-      if (messageType === 'interactive' && buttonReplyId) {
-        if (buttonReplyId === 'SERVICE_REQUEST') {
-          await this.sendCategoriesList(sender);
-          userStates.set(sender, { ...state, step: 'WAITING_FOR_CATEGORY' });
-          return;
-        }
-      }
-
-      if (messageType === 'interactive' && listReplyId) {
-        if (state.step === 'WAITING_FOR_CATEGORY' && listReplyId.startsWith('CAT_')) {
-          const categoryId = listReplyId.replace('CAT_', '');
-          state.category = listReplyTitle; // Store title or ID
-          await this.whatsappService.sendTextMessage(sender, "Enter 0 to go back to previous menu");
-          await this.sendProductsList(sender, categoryId);
-          userStates.set(sender, { ...state, step: 'WAITING_FOR_PRODUCT' });
-          return;
-        }
-
-        if (state.step === 'WAITING_FOR_PRODUCT' && listReplyId.startsWith('PROD_')) {
-          const productId = listReplyId.replace('PROD_', '');
-          state.productId = productId;
-          state.productName = listReplyTitle;
-          await this.whatsappService.sendTextMessage(sender, `Please describe the issue you are facing with your ${listReplyTitle} in detail.`);
-          userStates.set(sender, { ...state, step: 'WAITING_FOR_DESCRIPTION' });
-          return;
-        }
       }
 
       if (state.step === 'WAITING_FOR_DESCRIPTION' && messageType === 'text') {
@@ -140,8 +152,7 @@ export class ConversationService {
             category: state.category!,
             productId: state.productId!,
             productName: state.productName!,
-            issueDescription: text,
-            source: 'WhatsApp'
+            issueDescription: text!
           });
 
           const replyText = `✅ Your service request has been created successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will contact you shortly.`;
