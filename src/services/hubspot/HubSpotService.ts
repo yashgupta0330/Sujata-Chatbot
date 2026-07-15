@@ -119,54 +119,42 @@ export class HubSpotService implements ICRMProvider {
   }
 
   async getServiceCategories(): Promise<ServiceCategory[]> {
-    // In a real HubSpot setup, you might fetch this from a custom object or product properties.
-    // Assuming we have a custom property or we just return a predefined mapped list from a config
-    // For this implementation, let's simulate fetching dynamic properties 
-    // by using a hardcoded array that represents what we'd pull from a CRM config or Custom Object
-    return Promise.resolve([
-      { id: "CAT_INSTALLATION", name: "Installation" },
-      { id: "CAT_REPAIR", name: "Repair" },
-      { id: "CAT_MAINTENANCE", name: "Maintenance" },
-      { id: "CAT_WARRANTY", name: "Warranty" },
-      { id: "CAT_GENERAL", name: "General Enquiry" }
-    ]);
+    try {
+      logger.info('Fetching categories from DummyJSON API');
+      const response = await fetch('https://dummyjson.com/products/categories');
+      const data = await response.json();
+      
+      // DummyJSON returns array of objects {slug, name, url} or array of strings
+      return data.slice(0, 10).map((cat: string | { slug: string, name: string }) => {
+        const id = typeof cat === 'string' ? cat : cat.slug;
+        const name = typeof cat === 'string' ? cat : cat.name;
+        return {
+          id: id,
+          name: name.charAt(0).toUpperCase() + name.slice(1) // Capitalize
+        };
+      });
+    } catch (error) {
+      logger.error('Error fetching categories from DummyJSON', error);
+      return [];
+    }
   }
 
   async getProducts(category: string): Promise<Product[]> {
     try {
-      // Using HubSpot product search by category
-      const payload = {
-        filterGroups: [
-          {
-            filters: [
-              {
-                propertyName: "product_category", // Example custom property
-                operator: "EQ",
-                value: category
-              }
-            ]
-          }
-        ],
-        properties: ["name", "product_category", "price"],
-        limit: 10 // WhatsApp limit
-      };
-
-      const data = await this.fetchApi('/crm/v3/objects/products/search', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-
-      if (data && data.results) {
-        return data.results.map((p: { id: string; properties: { name: string; product_category: string; } }) => ({
-          id: p.id,
-          name: p.properties.name,
-          category: p.properties.product_category
+      logger.info(`Fetching products from DummyJSON API for category: ${category}`);
+      const response = await fetch(`https://dummyjson.com/products/category/${category.toLowerCase()}`);
+      const data = await response.json();
+      
+      if (data && data.products) {
+        return data.products.map((p: { id: number, title: string }) => ({
+          id: p.id.toString(),
+          name: p.title,
+          category: category
         }));
       }
-      
       return [];
     } catch (error) {
-      logger.error(`Error fetching products for category ${category}`, error);
+      logger.error(`Error fetching DummyJSON products for category ${category}`, error);
       return [];
     }
   }
