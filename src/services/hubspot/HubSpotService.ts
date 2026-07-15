@@ -57,7 +57,7 @@ export class HubSpotService implements ICRMProvider {
               {
                 propertyName: "phone",
                 operator: "EQ",
-                value: phone
+                value: formattedPhone
               }
             ]
           },
@@ -66,7 +66,7 @@ export class HubSpotService implements ICRMProvider {
               {
                 propertyName: "mobilephone",
                 operator: "EQ",
-                value: phone
+                value: formattedPhone
               }
             ]
           }
@@ -159,18 +159,14 @@ export class HubSpotService implements ICRMProvider {
       });
 
       if (data && data.results) {
-        return data.results.map((p: any) => ({
+        return data.results.map((p: { id: string; properties: { name: string; product_category: string; } }) => ({
           id: p.id,
           name: p.properties.name,
           category: p.properties.product_category
         }));
       }
       
-      // Fallback for demonstration if CRM lacks products
-      return [
-        { id: "PROD_1", name: "Ceiling Fan X1", category },
-        { id: "PROD_2", name: "Mixer Grinder Pro", category }
-      ];
+      return [];
     } catch (error) {
       logger.error(`Error fetching products for category ${category}`, error);
       return [];
