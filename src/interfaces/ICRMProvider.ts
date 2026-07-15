@@ -1,0 +1,33 @@
+import { Contact, Product, ServiceCategory, Ticket, TicketCreationParams } from '../types/crm';
+
+export interface ICRMProvider {
+  /**
+   * Search for a contact by phone number
+   * @param phone The phone number to search for (including country code)
+   */
+  searchContactByPhone(phone: string): Promise<Contact | null>;
+
+  /**
+   * Create a new contact
+   * @param firstName The contact's first name
+   * @param phone The contact's phone number
+   */
+  createContact(firstName: string, phone: string): Promise<Contact>;
+
+  /**
+   * Get a list of top-level service categories
+   */
+  getServiceCategories(): Promise<ServiceCategory[]>;
+
+  /**
+   * Get a list of products under a specific category
+   * @param category The category slug or ID
+   */
+  getProducts(category: string): Promise<Product[]>;
+
+  /**
+   * Create a service ticket
+   * @param params Parameters required to create the ticket
+   */
+  createTicket(params: TicketCreationParams): Promise<Ticket>;
+}
