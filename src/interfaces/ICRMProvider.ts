@@ -26,6 +26,12 @@ export interface ICRMProvider {
   getProducts(category: string): Promise<Product[]>;
 
   /**
+   * Get specific details about a product
+   * @param productId The ID of the product
+   */
+  getProductDetails(productId: string): Promise<Product | null>;
+
+  /**
    * Create a service ticket
    * @param params Parameters required to create the ticket
    */

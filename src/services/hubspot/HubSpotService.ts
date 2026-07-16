@@ -126,19 +126,42 @@ export class HubSpotService implements ICRMProvider {
   async getProducts(category: string): Promise<Product[]> {
     try {
       logger.info(`Fetching products from HubSpot API`);
-      const data = await this.fetchApi('/crm/v3/objects/products?properties=name');
+      const data = await this.fetchApi('/crm/v3/objects/products?properties=name,description,price');
       
       if (data && data.results) {
         return data.results.map((p: any) => ({
           id: p.id,
           name: p.properties.name || `Product ${p.id}`,
-          category: 'HubSpot'
+          category: 'HubSpot',
+          description: p.properties.description,
+          price: p.properties.price
         }));
       }
       return [];
     } catch (error) {
       logger.error(`Error fetching HubSpot products`, error);
       return [];
+    }
+  }
+
+  async getProductDetails(productId: string): Promise<Product | null> {
+    try {
+      logger.info(`Fetching product details for ${productId} from HubSpot API`);
+      const data = await this.fetchApi(`/crm/v3/objects/products/${productId}?properties=name,description,price`);
+      
+      if (data && data.properties) {
+        return {
+          id: data.id,
+          name: data.properties.name || `Product ${data.id}`,
+          category: 'HubSpot',
+          description: data.properties.description,
+          price: data.properties.price
+        };
+      }
+      return null;
+    } catch (error) {
+      logger.error(`Error fetching HubSpot product details`, error);
+      return null;
     }
   }
 

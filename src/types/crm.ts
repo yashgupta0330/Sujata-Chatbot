@@ -13,6 +13,8 @@ export interface Product {
   id: string;
   name: string;
   category: string;
+  description?: string;
+  price?: string;
 }
 
 export interface Ticket {

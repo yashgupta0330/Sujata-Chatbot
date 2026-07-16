@@ -102,8 +102,8 @@ export class ConversationService {
         }
 
         if (buttonReplyId === 'ENQUIRY') {
-          await this.whatsappService.sendTextMessage(sender, "Please enter your enquiry in detail:");
-          userStates.set(sender, { ...state, step: 'WAITING_FOR_ENQUIRY' });
+          await this.sendProductsList(sender, "HubSpot");
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_ENQUIRY_PRODUCT', category: 'HubSpot' });
           return;
         }
 
@@ -120,9 +120,23 @@ export class ConversationService {
           const productId = listReplyId.replace('PROD_', '');
           state.productId = productId;
           state.productName = listReplyTitle || undefined;
-          await this.whatsappService.sendTextMessage(sender, `Please describe the issue you are facing with your ${listReplyTitle} in detail.`);
-          userStates.set(sender, { ...state, step: 'WAITING_FOR_DESCRIPTION' });
-          return;
+          
+          if (state.step === 'WAITING_FOR_ENQUIRY_PRODUCT') {
+            const productDetails = await this.crmProvider.getProductDetails(productId);
+            
+            let text = `📦 *${productDetails?.name || state.productName}*\n\n`;
+            text += `*Description:* ${productDetails?.description || 'N/A'}\n`;
+            if (productDetails?.price) text += `*Price:* $${productDetails.price}\n`;
+            text += `\nType 0 to go back to the main menu.`;
+
+            await this.whatsappService.sendTextMessage(sender, text);
+            userStates.set(sender, { ...state, step: 'IDLE' });
+            return;
+          } else {
+            await this.whatsappService.sendTextMessage(sender, `Please describe the issue you are facing with your ${listReplyTitle} in detail.`);
+            userStates.set(sender, { ...state, step: 'WAITING_FOR_DESCRIPTION' });
+            return;
+          }
         }
       }
 
