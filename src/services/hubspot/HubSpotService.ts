@@ -144,9 +144,11 @@ export class HubSpotService implements ICRMProvider {
 
   async createTicket(params: TicketCreationParams): Promise<Ticket> {
     try {
+      const categoryPart = params.category && params.category !== 'HubSpot' ? ` - ${params.category}` : '';
+      
       const payload = {
         properties: {
-          subject: `Support Request: ${params.productName} - ${params.category}`,
+          subject: `Support Request: ${params.productName}${categoryPart}`,
           content: params.issueDescription,
           hs_pipeline: "0",
           hs_pipeline_stage: "1", // Open stage
