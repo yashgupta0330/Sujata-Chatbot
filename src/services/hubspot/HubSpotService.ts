@@ -185,6 +185,7 @@ export class HubSpotService implements ICRMProvider {
   }
 
   private ticketPipelineStages: Record<string, string> | null = null;
+  private ownerNamesCache: Record<string, string> = {};
 
   private async getPipelineStageName(stageId: string): Promise<string> {
     if (!this.ticketPipelineStages) {
@@ -205,19 +206,45 @@ export class HubSpotService implements ICRMProvider {
     return this.ticketPipelineStages[stageId] || stageId; // Fallback to ID if label not found
   }
 
+  private async getOwnerName(ownerId: string): Promise<string> {
+    if (this.ownerNamesCache[ownerId]) {
+      return this.ownerNamesCache[ownerId];
+    }
+    try {
+      const data = await this.fetchApi(`/crm/v3/owners/${ownerId}`);
+      if (data && data.firstName) {
+        const name = `${data.firstName} ${data.lastName || ''}`.trim();
+        this.ownerNamesCache[ownerId] = name;
+        return name;
+      }
+    } catch (error) {
+      logger.error(`Error fetching owner name for ${ownerId}`, error);
+    }
+    return '';
+  }
+
   async getTicketStatus(ticketId: string): Promise<Ticket | null> {
     try {
       // Remove any # prefix if the user typed it
       const cleanTicketId = ticketId.replace(/^#/, '').trim();
       
-      const data = await this.fetchApi(`/crm/v3/objects/tickets/${cleanTicketId}?properties=subject,hs_pipeline_stage`);
+      const data = await this.fetchApi(`/crm/v3/objects/tickets/${cleanTicketId}?properties=subject,hs_pipeline_stage,hubspot_owner_id`);
       
       if (!data || !data.properties) {
         return null;
       }
 
       // Map dynamic HubSpot stages to human-readable statuses
-      const statusString = await this.getPipelineStageName(data.properties.hs_pipeline_stage);
+      let statusString = await this.getPipelineStageName(data.properties.hs_pipeline_stage);
+
+      // Check if there is an assigned owner
+      const ownerId = data.properties.hubspot_owner_id;
+      if (ownerId) {
+        const ownerName = await this.getOwnerName(ownerId);
+        if (ownerName) {
+          statusString = `${statusString} (Assigned to ${ownerName})`;
+        }
+      }
 
       return {
         id: data.id,
