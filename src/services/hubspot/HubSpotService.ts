@@ -119,42 +119,25 @@ export class HubSpotService implements ICRMProvider {
   }
 
   async getServiceCategories(): Promise<ServiceCategory[]> {
-    try {
-      logger.info('Fetching categories from DummyJSON API');
-      const response = await fetch('https://dummyjson.com/products/categories');
-      const data = await response.json();
-      
-      // DummyJSON returns array of objects {slug, name, url} or array of strings
-      return data.slice(0, 10).map((cat: string | { slug: string, name: string }) => {
-        const id = typeof cat === 'string' ? cat : cat.slug;
-        const name = typeof cat === 'string' ? cat : cat.name;
-        return {
-          id: id,
-          name: name.charAt(0).toUpperCase() + name.slice(1) // Capitalize
-        };
-      });
-    } catch (error) {
-      logger.error('Error fetching categories from DummyJSON', error);
-      return [];
-    }
+    // Categories are skipped when using HubSpot directly
+    return [];
   }
 
   async getProducts(category: string): Promise<Product[]> {
     try {
-      logger.info(`Fetching products from DummyJSON API for category: ${category}`);
-      const response = await fetch(`https://dummyjson.com/products/category/${category.toLowerCase()}`);
-      const data = await response.json();
+      logger.info(`Fetching products from HubSpot API`);
+      const data = await this.fetchApi('/crm/v3/objects/products?properties=name');
       
-      if (data && data.products) {
-        return data.products.map((p: { id: number, title: string }) => ({
-          id: p.id.toString(),
-          name: p.title,
-          category: category
+      if (data && data.results) {
+        return data.results.map((p: any) => ({
+          id: p.id,
+          name: p.properties.name || `Product ${p.id}`,
+          category: 'HubSpot'
         }));
       }
       return [];
     } catch (error) {
-      logger.error(`Error fetching DummyJSON products for category ${category}`, error);
+      logger.error(`Error fetching HubSpot products`, error);
       return [];
     }
   }

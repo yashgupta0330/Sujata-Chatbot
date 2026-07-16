@@ -89,8 +89,9 @@ export class ConversationService {
       // 2. Stateless Interactive Routing (Bypass IDLE check if button clicked)
       if (messageType === 'interactive') {
         if (buttonReplyId === 'SERVICE_REQUEST') {
-          await this.sendCategoriesList(sender);
-          userStates.set(sender, { ...state, step: 'WAITING_FOR_CATEGORY' });
+          // Skip categories and show products directly
+          await this.sendProductsList(sender, "");
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_PRODUCT', category: 'HubSpot' });
           return;
         }
 
