@@ -181,4 +181,33 @@ export class HubSpotService implements ICRMProvider {
       throw error;
     }
   }
+
+  async getTicketStatus(ticketId: string): Promise<Ticket | null> {
+    try {
+      // Remove any # prefix if the user typed it
+      const cleanTicketId = ticketId.replace(/^#/, '').trim();
+      
+      const data = await this.fetchApi(`/crm/v3/objects/tickets/${cleanTicketId}?properties=subject,hs_pipeline_stage`);
+      
+      if (!data || !data.properties) {
+        return null;
+      }
+
+      // Map common HubSpot default stages to human-readable statuses if possible
+      let statusString = data.properties.hs_pipeline_stage;
+      if (statusString === '1') statusString = 'Open';
+      if (statusString === '2') statusString = 'Waiting on Contact';
+      if (statusString === '3') statusString = 'Waiting on Us';
+      if (statusString === '4') statusString = 'Closed';
+
+      return {
+        id: data.id,
+        subject: data.properties.subject || `Ticket #${data.id}`,
+        status: statusString
+      };
+    } catch (error) {
+      logger.error(`Error fetching ticket status for ${ticketId}`, error);
+      return null;
+    }
+  }
 }

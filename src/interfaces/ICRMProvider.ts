@@ -30,4 +30,10 @@ export interface ICRMProvider {
    * @param params Parameters required to create the ticket
    */
   createTicket(params: TicketCreationParams): Promise<Ticket>;
+
+  /**
+   * Get the status of an existing ticket by its ID
+   * @param ticketId The ID of the ticket
+   */
+  getTicketStatus(ticketId: string): Promise<Ticket | null>;
 }

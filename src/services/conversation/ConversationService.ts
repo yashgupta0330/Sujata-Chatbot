@@ -95,6 +95,12 @@ export class ConversationService {
           return;
         }
 
+        if (buttonReplyId === 'TRACK_TICKET') {
+          await this.whatsappService.sendTextMessage(sender, "Please enter your Ticket Number to check its status:");
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_TICKET_NUMBER' });
+          return;
+        }
+
         if (listReplyId?.startsWith('CAT_')) {
           const categoryId = listReplyId.replace('CAT_', '');
           state.category = listReplyTitle || undefined; // Store title or ID
@@ -162,6 +168,18 @@ export class ConversationService {
         } catch (error) {
           await this.whatsappService.sendTextMessage(sender, "Sorry, our support system is temporarily unavailable. Please try again later.");
           userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
+        }
+        return;
+      }
+
+      if (state.step === 'WAITING_FOR_TICKET_NUMBER' && messageType === 'text') {
+        await this.whatsappService.sendTextMessage(sender, "Checking ticket status. Please wait...");
+        const ticket = await this.crmProvider.getTicketStatus(text!);
+
+        if (ticket) {
+          await this.whatsappService.sendTextMessage(sender, `🎫 *Ticket Details*\n\n*ID:* #${ticket.id}\n*Subject:* ${ticket.subject}\n*Status:* ${ticket.status}\n\nType 0 to go back to the main menu.`);
+        } else {
+          await this.whatsappService.sendTextMessage(sender, "Sorry, we couldn't find a ticket with that number. Please check the number and try again, or type 0 to go to the main menu.");
         }
         return;
       }
