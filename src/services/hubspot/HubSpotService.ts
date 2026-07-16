@@ -262,7 +262,7 @@ export class HubSpotService implements ICRMProvider {
 
       // Check if there is an assigned owner
       const ownerId = data.properties.hubspot_owner_id;
-      if (ownerId) {
+      if (ownerId && statusString.toLowerCase() === 'in progress') {
         const ownerName = await this.getOwnerName(ownerId);
         if (ownerName) {
           statusString = `${statusString} (Assigned to ${ownerName})`;
