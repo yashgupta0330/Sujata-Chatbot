@@ -184,6 +184,27 @@ export class HubSpotService implements ICRMProvider {
     }
   }
 
+  private ticketPipelineStages: Record<string, string> | null = null;
+
+  private async getPipelineStageName(stageId: string): Promise<string> {
+    if (!this.ticketPipelineStages) {
+      this.ticketPipelineStages = {};
+      try {
+        const data = await this.fetchApi('/crm/v3/pipelines/tickets');
+        if (data && data.results) {
+          data.results.forEach((pipeline: any) => {
+            pipeline.stages.forEach((stage: any) => {
+              this.ticketPipelineStages![stage.id] = stage.label;
+            });
+          });
+        }
+      } catch (error) {
+        logger.error('Error fetching pipeline stages', error);
+      }
+    }
+    return this.ticketPipelineStages[stageId] || stageId; // Fallback to ID if label not found
+  }
+
   async getTicketStatus(ticketId: string): Promise<Ticket | null> {
     try {
       // Remove any # prefix if the user typed it
@@ -195,12 +216,8 @@ export class HubSpotService implements ICRMProvider {
         return null;
       }
 
-      // Map common HubSpot default stages to human-readable statuses if possible
-      let statusString = data.properties.hs_pipeline_stage;
-      if (statusString === '1') statusString = 'Open';
-      if (statusString === '2') statusString = 'Waiting on Contact';
-      if (statusString === '3') statusString = 'Waiting on Us';
-      if (statusString === '4') statusString = 'Closed';
+      // Map dynamic HubSpot stages to human-readable statuses
+      const statusString = await this.getPipelineStageName(data.properties.hs_pipeline_stage);
 
       return {
         id: data.id,
