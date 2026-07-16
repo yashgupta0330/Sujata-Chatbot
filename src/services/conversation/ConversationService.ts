@@ -101,6 +101,12 @@ export class ConversationService {
           return;
         }
 
+        if (buttonReplyId === 'ENQUIRY') {
+          await this.whatsappService.sendTextMessage(sender, "Please enter your enquiry in detail:");
+          userStates.set(sender, { ...state, step: 'WAITING_FOR_ENQUIRY' });
+          return;
+        }
+
         if (listReplyId?.startsWith('CAT_')) {
           const categoryId = listReplyId.replace('CAT_', '');
           state.category = listReplyTitle || undefined; // Store title or ID
@@ -184,6 +190,28 @@ export class ConversationService {
         return;
       }
 
+      if (state.step === 'WAITING_FOR_ENQUIRY' && messageType === 'text') {
+        await this.whatsappService.sendTextMessage(sender, "Submitting your enquiry. Please wait...");
+        
+        try {
+          const ticket = await this.crmProvider.createTicket({
+            contactId: state.contactId!,
+            category: "Enquiry",
+            productId: "General",
+            productName: "General Enquiry",
+            issueDescription: text!
+          });
+
+          const replyText = `✅ Your enquiry has been received successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will review it and contact you shortly.`;
+          await this.whatsappService.sendTextMessage(sender, replyText);
+          userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
+        } catch (error) {
+          await this.whatsappService.sendTextMessage(sender, "Sorry, our system is temporarily unavailable. Please try again later.");
+          userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
+        }
+        return;
+      }
+
       // Fallback
       if (state.contactId) {
         await this.sendMainMenu(sender, senderName);
@@ -199,10 +227,11 @@ export class ConversationService {
   }
 
   private async sendMainMenu(sender: string, name: string) {
-    const text = `Welcome to Sujata Customer Care, ${name}. How can we help you today?`;
+    const text = `Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with`;
     const buttons = [
       { id: "SERVICE_REQUEST", title: "Service Request" },
-      { id: "TRACK_TICKET", title: "Track Ticket" }
+      { id: "TRACK_TICKET", title: "Track Ticket Status" },
+      { id: "ENQUIRY", title: "Enquiry" }
     ];
     await this.whatsappService.sendInteractiveButtons(sender, text, buttons);
   }
