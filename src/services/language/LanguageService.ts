@@ -72,27 +72,31 @@ export class LanguageService {
       return text;
     }
 
-    // --- MOCK AI TRANSLATION ---
-    // Here is where you will eventually call OpenAI:
-    // const response = await openai.chat.completions.create({
-    //   messages: [{ role: 'system', content: `Translate to ${language}. If context is button, keep under 20 chars.` }, { role: 'user', content: text }]
-    // })
-    // return response.choices[0].message.content;
+    try {
+      logger.info(`[AI Translation] Translating to ${language}`, { text, context });
 
-    logger.info(`[Mock AI] Translating to ${language}`, { text, context });
+      // Dynamically import to support Next.js / Node.js environments
+      const translate = (await import('google-translate-api-x')).default;
+      
+      const res = await translate(text, { to: language });
+      let translated = res.text;
 
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 500));
-    
-    const translated = `[${language}] ${text}`;
-    
-    if (context === 'button' && translated.length > 20) {
-      return translated.substring(0, 20);
+      // WhatsApp Character Limit Safety Checks
+      if (context === 'button' && translated.length > 20) {
+        translated = translated.substring(0, 20);
+      }
+      if (context === 'list' && translated.length > 24) {
+        translated = translated.substring(0, 24);
+      }
+      
+      return translated;
+    } catch (error) {
+      logger.error('Translation error', error);
+      // Fallback to English if translation fails
+      let fallback = text;
+      if (context === 'button' && fallback.length > 20) fallback = fallback.substring(0, 20);
+      if (context === 'list' && fallback.length > 24) fallback = fallback.substring(0, 24);
+      return fallback;
     }
-    if (context === 'list' && translated.length > 24) {
-      return translated.substring(0, 24);
-    }
-    
-    return translated;
   }
 }
