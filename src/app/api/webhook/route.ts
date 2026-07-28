@@ -4,11 +4,13 @@ import { logger } from "../../../utils/logger";
 import { HubSpotService } from "../../../services/hubspot/HubSpotService";
 import { WhatsAppService } from "../../../services/whatsapp/WhatsAppService";
 import { ConversationService } from "../../../services/conversation/ConversationService";
+import { LanguageService } from "../../../services/language/LanguageService";
 
 // Initialize services (Dependency Injection)
 const crmProvider = new HubSpotService();
 const whatsappService = new WhatsAppService();
-const conversationService = new ConversationService(crmProvider, whatsappService);
+const languageService = new LanguageService();
+const conversationService = new ConversationService(crmProvider, whatsappService, languageService);
 
 /**
  * GET handler for Meta webhook verification.

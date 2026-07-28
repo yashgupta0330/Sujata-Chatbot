@@ -1,6 +1,11 @@
 import { ICRMProvider } from '../../interfaces/ICRMProvider';
 import { WhatsAppService } from '../whatsapp/WhatsAppService';
+import { LanguageService } from '../language/LanguageService';
 import { logger } from '../../utils/logger';
+
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 
 // State Interfaces
 interface UserState {
@@ -10,10 +15,6 @@ interface UserState {
   productId?: string;
   productName?: string;
 }
-
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
 
 // File-based state store in temp dir to prevent Next.js Fast Refresh loops
 const STATE_FILE = path.join(os.tmpdir(), 'whatsapp_poc_userStates.json');
@@ -49,6 +50,7 @@ export const userStates = {
     saveStates(states);
   }
 };
+
 export interface IncomingData {
   senderPhoneNumber: string;
   senderName: string;
@@ -64,8 +66,47 @@ export interface IncomingData {
 export class ConversationService {
   constructor(
     private readonly crmProvider: ICRMProvider,
-    private readonly whatsappService: WhatsAppService
+    private readonly whatsappService: WhatsAppService,
+    private readonly languageService: LanguageService
   ) {}
+
+  // --- Translation Helpers ---
+  private async sendTranslatedText(sender: string, text: string, lang: string) {
+    const translated = await this.languageService.translate(text, lang, 'text');
+    return this.whatsappService.sendTextMessage(sender, translated);
+  }
+
+  private async sendTranslatedInteractiveButtons(sender: string, text: string, buttons: {id: string, title: string}[], lang: string) {
+    const translatedText = await this.languageService.translate(text, lang, 'text');
+    const translatedButtons = await Promise.all(buttons.map(async b => ({
+      id: b.id,
+      title: await this.languageService.translate(b.title, lang, 'button')
+    })));
+    return this.whatsappService.sendInteractiveButtons(sender, translatedText, translatedButtons);
+  }
+
+  private async sendTranslatedInteractiveList(
+    sender: string, 
+    bodyText: string, 
+    buttonText: string, 
+    sections: { title: string; rows: { id: string; title: string; description?: string }[] }[],
+    lang: string
+  ) {
+    const translatedBody = await this.languageService.translate(bodyText, lang, 'text');
+    const translatedButtonText = await this.languageService.translate(buttonText, lang, 'button');
+    
+    const translatedSections = await Promise.all(sections.map(async section => ({
+      title: await this.languageService.translate(section.title, lang, 'list'),
+      rows: await Promise.all(section.rows.map(async row => ({
+        id: row.id,
+        title: await this.languageService.translate(row.title, lang, 'list'),
+        description: row.description ? await this.languageService.translate(row.description, lang, 'text') : undefined
+      })))
+    })));
+
+    return this.whatsappService.sendInteractiveList(sender, translatedBody, translatedButtonText, translatedSections);
+  }
+  // ---------------------------
 
   public async handleIncomingMessage(incomingData: IncomingData) {
     const sender = incomingData.senderPhoneNumber;
@@ -80,6 +121,36 @@ export class ConversationService {
     logger.info(`Handling message from ${sender}`, { state, messageType });
 
     try {
+      // Handle Language Selection Reply
+      if (messageType === 'interactive' && listReplyId?.startsWith('LANG_')) {
+        const selectedLang = listReplyId.replace('LANG_', '');
+        this.languageService.saveLanguage(sender, selectedLang);
+        
+        const contact = await this.crmProvider.searchContactByPhone(sender);
+        if (contact) {
+          state.contactId = contact.id;
+          await this.sendMainMenu(sender, contact.firstName, selectedLang);
+          userStates.set(sender, { ...state, step: 'MAIN_MENU' });
+        } else {
+          await this.sendTranslatedText(sender, "Hello! We couldn't find your number in our system. Please reply with your First Name to register.", selectedLang);
+          userStates.set(sender, { step: 'ONBOARDING_NAME' });
+        }
+        return;
+      }
+
+      // Check for "Language" or "Change Language" command
+      if (messageType === 'text' && (text?.toLowerCase() === 'language' || text?.toLowerCase() === 'change language')) {
+        this.languageService.changeLanguage(sender);
+      }
+
+      // Intercept if no language selected
+      if (!this.languageService.hasLanguage(sender)) {
+        await this.sendLanguageSelector(sender, senderName);
+        return;
+      }
+
+      const userLang = this.languageService.getLanguage(sender);
+
       // 1. Global Interruption: Go Back
       if (messageType === 'text' && text === '0') {
         state = { step: 'IDLE' };
@@ -89,29 +160,28 @@ export class ConversationService {
       // 2. Stateless Interactive Routing (Bypass IDLE check if button clicked)
       if (messageType === 'interactive') {
         if (buttonReplyId === 'SERVICE_REQUEST') {
-          // Skip categories and show products directly
-          await this.sendProductsList(sender, "");
+          await this.sendProductsList(sender, "", userLang);
           userStates.set(sender, { ...state, step: 'WAITING_FOR_PRODUCT', category: 'HubSpot' });
           return;
         }
 
         if (buttonReplyId === 'TRACK_TICKET') {
-          await this.whatsappService.sendTextMessage(sender, "Please enter your Ticket Number to check its status:");
+          await this.sendTranslatedText(sender, "Please enter your Ticket Number to check its status:", userLang);
           userStates.set(sender, { ...state, step: 'WAITING_FOR_TICKET_NUMBER' });
           return;
         }
 
         if (buttonReplyId === 'ENQUIRY') {
-          await this.sendProductsList(sender, "HubSpot");
+          await this.sendProductsList(sender, "HubSpot", userLang);
           userStates.set(sender, { ...state, step: 'WAITING_FOR_ENQUIRY_PRODUCT', category: 'HubSpot' });
           return;
         }
 
         if (listReplyId?.startsWith('CAT_')) {
           const categoryId = listReplyId.replace('CAT_', '');
-          state.category = listReplyTitle || undefined; // Store title or ID
-          await this.whatsappService.sendTextMessage(sender, "Enter 0 to go back to previous menu");
-          await this.sendProductsList(sender, categoryId);
+          state.category = listReplyTitle || undefined;
+          await this.sendTranslatedText(sender, "Enter 0 to go back to previous menu", userLang);
+          await this.sendProductsList(sender, categoryId, userLang);
           userStates.set(sender, { ...state, step: 'WAITING_FOR_PRODUCT' });
           return;
         }
@@ -124,16 +194,17 @@ export class ConversationService {
           if (state.step === 'WAITING_FOR_ENQUIRY_PRODUCT') {
             const productDetails = await this.crmProvider.getProductDetails(productId);
             
-            let text = `📦 *${productDetails?.name || state.productName}*\n\n`;
-            text += `*Description:* ${productDetails?.description || 'N/A'}\n`;
-            if (productDetails?.price) text += `*Price:* $${productDetails.price}\n`;
-            text += `\nType 0 to go back to the main menu.`;
+            let pText = `📦 *${productDetails?.name || state.productName || 'Product'}*\n\n`;
+            pText += `*Description:* ${productDetails?.description || 'N/A'}\n`;
+            pText += `*Price:* $${productDetails?.price?.toString() || '0'}\n\n`;
+            pText += `Type 0 to go back to the main menu.`;
 
-            await this.whatsappService.sendTextMessage(sender, text);
+            await this.sendTranslatedText(sender, pText, userLang);
             userStates.set(sender, { ...state, step: 'IDLE' });
             return;
           } else {
-            await this.whatsappService.sendTextMessage(sender, `Please describe the issue you are facing with your ${listReplyTitle} in detail.`);
+            const dText = `Please describe the issue you are facing with your ${listReplyTitle || 'Product'} in detail.`;
+            await this.sendTranslatedText(sender, dText, userLang);
             userStates.set(sender, { ...state, step: 'WAITING_FOR_DESCRIPTION' });
             return;
           }
@@ -146,14 +217,14 @@ export class ConversationService {
         
         if (!contact) {
           if (state.step !== 'ONBOARDING_NAME') {
-            await this.whatsappService.sendTextMessage(sender, `Hello! We couldn't find your number in our system. Please reply with your First Name to register.`);
+            await this.sendTranslatedText(sender, "Hello! We couldn't find your number in our system. Please reply with your First Name to register.", userLang);
             userStates.set(sender, { step: 'ONBOARDING_NAME' });
             return;
           }
         } else {
           state.contactId = contact.id;
           if (state.step === 'IDLE') {
-            await this.sendMainMenu(sender, contact.firstName);
+            await this.sendMainMenu(sender, contact.firstName, userLang);
             userStates.set(sender, { ...state, step: 'MAIN_MENU' });
             return;
           }
@@ -164,14 +235,16 @@ export class ConversationService {
       if (state.step === 'ONBOARDING_NAME' && messageType === 'text') {
         const newContact = await this.crmProvider.createContact(text!, sender);
         state.contactId = newContact.id;
-        await this.whatsappService.sendTextMessage(sender, `Thank you, ${newContact.firstName}. Your profile has been created.`);
-        await this.sendMainMenu(sender, newContact.firstName);
+        
+        await this.sendTranslatedText(sender, `Thank you, ${newContact.firstName}. Your profile has been created.`, userLang);
+        
+        await this.sendMainMenu(sender, newContact.firstName, userLang);
         userStates.set(sender, { ...state, step: 'MAIN_MENU' });
         return;
       }
 
       if (state.step === 'WAITING_FOR_DESCRIPTION' && messageType === 'text') {
-        await this.whatsappService.sendTextMessage(sender, "Creating your service request. Please wait...");
+        await this.sendTranslatedText(sender, "Creating your service request. Please wait...", userLang);
         
         try {
           const ticket = await this.crmProvider.createTicket({
@@ -183,29 +256,30 @@ export class ConversationService {
           });
 
           const replyText = `✅ Your service request has been created successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will contact you shortly.`;
-          await this.whatsappService.sendTextMessage(sender, replyText);
-          userStates.set(sender, { step: 'IDLE', contactId: state.contactId }); // Reset flow but keep contact ID
+          await this.sendTranslatedText(sender, replyText, userLang);
+          userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
         } catch (error) {
-          await this.whatsappService.sendTextMessage(sender, "Sorry, our support system is temporarily unavailable. Please try again later.");
+          await this.sendTranslatedText(sender, "Sorry, our system is temporarily unavailable. Please try again later.", userLang);
           userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
         }
         return;
       }
 
       if (state.step === 'WAITING_FOR_TICKET_NUMBER' && messageType === 'text') {
-        await this.whatsappService.sendTextMessage(sender, "Checking ticket status. Please wait...");
+        await this.sendTranslatedText(sender, "Checking ticket status. Please wait...", userLang);
         const ticket = await this.crmProvider.getTicketStatus(text!);
 
         if (ticket) {
-          await this.whatsappService.sendTextMessage(sender, `🎫 *Ticket Details*\n\n*ID:* #${ticket.id}\n*Subject:* ${ticket.subject}\n*Status:* ${ticket.status}\n\nType 0 to go back to the main menu.`);
+          const sText = `🎫 *Ticket Details*\n\n*ID:* #${ticket.id}\n*Subject:* ${ticket.subject || 'N/A'}\n*Status:* ${ticket.status}\n\nType 0 to go back to the main menu.`;
+          await this.sendTranslatedText(sender, sText, userLang);
         } else {
-          await this.whatsappService.sendTextMessage(sender, "Sorry, we couldn't find a ticket with that number. Please check the number and try again, or type 0 to go to the main menu.");
+          await this.sendTranslatedText(sender, "Sorry, we couldn't find a ticket with that number. Please check the number and try again, or type 0 to go to the main menu.", userLang);
         }
         return;
       }
 
       if (state.step === 'WAITING_FOR_ENQUIRY' && messageType === 'text') {
-        await this.whatsappService.sendTextMessage(sender, "Submitting your enquiry. Please wait...");
+        await this.sendTranslatedText(sender, "Submitting your enquiry. Please wait...", userLang);
         
         try {
           const ticket = await this.crmProvider.createTicket({
@@ -217,10 +291,10 @@ export class ConversationService {
           });
 
           const replyText = `✅ Your enquiry has been received successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will review it and contact you shortly.`;
-          await this.whatsappService.sendTextMessage(sender, replyText);
+          await this.sendTranslatedText(sender, replyText, userLang);
           userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
         } catch (error) {
-          await this.whatsappService.sendTextMessage(sender, "Sorry, our system is temporarily unavailable. Please try again later.");
+          await this.sendTranslatedText(sender, "Sorry, our system is temporarily unavailable. Please try again later.", userLang);
           userStates.set(sender, { step: 'IDLE', contactId: state.contactId });
         }
         return;
@@ -228,48 +302,71 @@ export class ConversationService {
 
       // Fallback
       if (state.contactId) {
-        await this.sendMainMenu(sender, senderName);
+        await this.sendMainMenu(sender, senderName, userLang);
         userStates.set(sender, { ...state, step: 'MAIN_MENU' });
       } else {
-        await this.whatsappService.sendTextMessage(sender, "Sorry, I didn't understand that.");
+        await this.sendTranslatedText(sender, "Sorry, I didn't understand that.", userLang);
       }
 
     } catch (error) {
       logger.error('Error in handleIncomingMessage', error);
-      await this.whatsappService.sendTextMessage(sender, "Sorry, our support system is temporarily unavailable. Please try again later.");
+      const userLang = this.languageService.hasLanguage(sender) ? this.languageService.getLanguage(sender) : 'en';
+      await this.sendTranslatedText(sender, "Sorry, our system is temporarily unavailable. Please try again later.", userLang);
     }
   }
 
-  private async sendMainMenu(sender: string, name: string) {
+  private async sendLanguageSelector(sender: string, name: string) {
+    const text = `Hi ${name} 👋\nI can chat in multiple languages.\nPlease select your preferred language.`;
+    const buttonText = "Choose";
+    
+    // We intentionally DO NOT translate the language selector itself, 
+    // because the user hasn't selected a language yet!
+    const rows = [
+      { id: 'LANG_en', title: '🇬🇧 English' },
+      { id: 'LANG_hi', title: '🇮🇳 हिन्दी' },
+      { id: 'LANG_gu', title: '🇮🇳 ગુજરાતી' },
+      { id: 'LANG_mr', title: '🇮🇳 मराठी' }
+    ];
+
+    await this.whatsappService.sendInteractiveList(
+      sender,
+      text,
+      buttonText,
+      [{ title: 'Select Language', rows }]
+    );
+  }
+
+  private async sendMainMenu(sender: string, name: string, lang: string) {
     const text = `Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with`;
     const buttons = [
       { id: "SERVICE_REQUEST", title: "Service Request" },
-      { id: "TRACK_TICKET", title: "Track Ticket Status" },
+      { id: "TRACK_TICKET", title: "Track Ticket" },
       { id: "ENQUIRY", title: "Enquiry" }
     ];
-    await this.whatsappService.sendInteractiveButtons(sender, text, buttons);
+    await this.sendTranslatedInteractiveButtons(sender, text, buttons, lang);
   }
 
-  private async sendCategoriesList(sender: string) {
+  private async sendCategoriesList(sender: string, lang: string) {
     const categories = await this.crmProvider.getServiceCategories();
     const rows = categories.slice(0, 10).map(cat => ({
       id: `CAT_${cat.id}`,
       title: cat.name.substring(0, 24)
     }));
 
-    await this.whatsappService.sendInteractiveList(
+    await this.sendTranslatedInteractiveList(
       sender,
       "Please select a service category",
       "Categories",
-      [{ title: "Categories", rows }]
+      [{ title: "Categories", rows }],
+      lang
     );
   }
 
-  private async sendProductsList(sender: string, categoryId: string) {
+  private async sendProductsList(sender: string, categoryId: string, lang: string) {
     const products = await this.crmProvider.getProducts(categoryId);
     
     if (products.length === 0) {
-      await this.whatsappService.sendTextMessage(sender, "No products found in this category.");
+      await this.sendTranslatedText(sender, "No products found in this category.", lang);
       return;
     }
 
@@ -278,11 +375,12 @@ export class ConversationService {
       title: prod.name.substring(0, 24)
     }));
 
-    await this.whatsappService.sendInteractiveList(
+    await this.sendTranslatedInteractiveList(
       sender,
       "Please select the product",
       "Products",
-      [{ title: "Products", rows }]
+      [{ title: "Products", rows }],
+      lang
     );
   }
 }
