@@ -78,7 +78,7 @@ export class LanguageService {
       // Dynamically import to support Next.js / Node.js environments
       const translate = (await import('google-translate-api-x')).default;
       
-      const res = await translate(text, { to: language });
+      const res = await translate(text, { from: 'en', to: language });
       let translated = res.text;
 
       // WhatsApp Character Limit Safety Checks
