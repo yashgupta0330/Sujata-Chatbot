@@ -42,4 +42,12 @@ export interface ICRMProvider {
    * @param ticketId The ID of the ticket
    */
   getTicketStatus(ticketId: string): Promise<Ticket | null>;
+
+  /**
+   * Log a message to a contact's conversation history
+   * @param contactId The ID of the contact
+   * @param role The role of the sender
+   * @param message The message content
+   */
+  logMessage?(contactId: string, role: 'user' | 'bot', message: string): Promise<void>;
 }

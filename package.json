@@ -10,6 +10,7 @@
     "ngrok": "ngrok http 3000"
   },
   "dependencies": {
+    "@prisma/client": "^7.9.1",
     "axios": "^1.18.1",
     "dotenv": "^17.4.2",
     "google-translate-api-x": "^10.7.3",
@@ -26,6 +27,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "ngrok": "^5.0.0-beta.2",
+    "prisma": "^7.9.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

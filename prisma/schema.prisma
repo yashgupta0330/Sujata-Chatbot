@@ -1,0 +1,15 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  phoneNumber String
+  role        String   // 'user' or 'bot'
+  content     String
+  createdAt   DateTime @default(now())
+}

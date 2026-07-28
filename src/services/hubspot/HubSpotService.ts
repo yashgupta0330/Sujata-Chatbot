@@ -279,4 +279,32 @@ export class HubSpotService implements ICRMProvider {
       return null;
     }
   }
+
+  async logMessage(contactId: string, role: 'user' | 'bot', message: string): Promise<void> {
+    try {
+      const prefix = role === 'user' ? 'User' : 'Bot';
+      
+      const payload = {
+        properties: {
+          hs_note_body: `<b>WhatsApp Message (${prefix}):</b><br>${message}`,
+          hs_timestamp: Date.now().toString()
+        }
+      };
+
+      const noteData = await this.fetchApi('/crm/v3/objects/notes', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+
+      if (noteData && noteData.id) {
+        await this.fetchApi(`/crm/v3/objects/notes/${noteData.id}/associations/contacts/${contactId}/note_to_contact`, {
+          method: 'PUT'
+        });
+        logger.info('Logged message to HubSpot Note', { contactId, role });
+      }
+    } catch (error) {
+      logger.error('Failed to log message to HubSpot', error);
+    }
+  }
 }
+
