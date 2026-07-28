@@ -139,7 +139,7 @@ export class ConversationService {
       }
 
       // Check for "Language" or "Change Language" command
-      if (messageType === 'text' && (text?.toLowerCase() === 'language' || text?.toLowerCase() === 'change language')) {
+      if (messageType === 'text' && (text?.toLowerCase() === 'language' || text?.toLowerCase() === 'change language' || text?.toLowerCase() === 'l')) {
         this.languageService.changeLanguage(sender);
       }
 
@@ -337,7 +337,7 @@ export class ConversationService {
   }
 
   private async sendMainMenu(sender: string, name: string, lang: string) {
-    const text = `Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with`;
+    const text = `Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with\n\nType "L" to change language`;
     const buttons = [
       { id: "SERVICE_REQUEST", title: "Service Request" },
       { id: "TRACK_TICKET", title: "Track Ticket" },
