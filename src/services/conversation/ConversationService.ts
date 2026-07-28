@@ -124,8 +124,9 @@ export class ConversationService {
     const listReplyTitle = incomingData.listReplyTitle;
     const messageType = incomingData.messageType;
 
+    const userContent = text || listReplyTitle || buttonReplyId || messageType || 'Unknown';
+    
     try {
-      const userContent = text || listReplyTitle || buttonReplyId || messageType || 'Unknown';
       await prisma.message.create({
         data: {
           phoneNumber: sender,
@@ -133,9 +134,14 @@ export class ConversationService {
           content: userContent,
         }
       });
-      await this.logToCRM(sender, 'user', userContent);
     } catch (dbError) {
-      logger.error('Failed to save user message to DB/CRM', dbError);
+      logger.error('Failed to save user message to DB', dbError);
+    }
+
+    try {
+      await this.logToCRM(sender, 'user', userContent);
+    } catch (crmError) {
+      logger.error('Failed to save user message to CRM', crmError);
     }
 
     let state = userStates.get(sender) || { step: 'IDLE' };
