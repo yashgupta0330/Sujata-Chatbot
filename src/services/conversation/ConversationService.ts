@@ -16,6 +16,7 @@ interface UserState {
   category?: string;
   productId?: string;
   productName?: string;
+  lastInteraction?: number;
 }
 
 // File-based state store in temp dir to prevent Next.js Fast Refresh loops
@@ -48,6 +49,13 @@ export const userStates = {
   },
   set: (sender: string, state: UserState) => {
     const states = loadStates();
+    const existing = states[sender] || {};
+    
+    if (!state.contactId && existing.contactId) {
+      state.contactId = existing.contactId;
+    }
+    state.lastInteraction = Date.now();
+    
     states[sender] = state;
     saveStates(states);
   }
@@ -137,6 +145,22 @@ export class ConversationService {
 
     let state = userStates.get(sender) || { step: 'IDLE' };
     logger.info(`Handling message from ${sender}`, { state, messageType });
+
+    const now = Date.now();
+    const SESSION_TIMEOUT_MS = 120000; // 120 seconds
+
+    if (state.lastInteraction && (now - state.lastInteraction > SESSION_TIMEOUT_MS)) {
+      state = { step: 'IDLE', contactId: state.contactId, lastInteraction: now };
+      userStates.set(sender, state);
+      
+      const incomingText = text?.toLowerCase().trim();
+      if (incomingText !== 'hi' && incomingText !== 'hello') {
+         const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
+         await this.logMessageToDb(sender, 'bot', timeoutMsg);
+         await this.logToCRM(sender, 'bot', timeoutMsg);
+         return this.whatsappService.sendTextMessage(sender, timeoutMsg);
+      }
+    }
 
     try {
       // Handle Language Selection Reply
