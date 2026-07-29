@@ -61,6 +61,9 @@ export const userStates = {
   }
 };
 
+// Active timeouts for pushing 120s messages
+const activeTimeouts: Record<string, NodeJS.Timeout> = {};
+
 export interface IncomingData {
   senderPhoneNumber: string;
   senderName: string;
@@ -148,6 +151,12 @@ export class ConversationService {
 
     const now = Date.now();
     const SESSION_TIMEOUT_MS = 120000; // 120 seconds
+
+    // Clear existing active timeout because user just sent a message
+    if (activeTimeouts[sender]) {
+      clearTimeout(activeTimeouts[sender]);
+      delete activeTimeouts[sender];
+    }
 
     if (state.lastInteraction && (now - state.lastInteraction > SESSION_TIMEOUT_MS)) {
       state = { step: 'IDLE', contactId: state.contactId, lastInteraction: now };
@@ -349,6 +358,23 @@ export class ConversationService {
       } else {
         await this.sendTranslatedText(sender, "Sorry, I didn't understand that.", userLang);
       }
+
+      // Start the active 120s countdown timer
+      activeTimeouts[sender] = setTimeout(async () => {
+        try {
+          const currentState = userStates.get(sender);
+          // Only trigger if exactly 120s have passed since their last interaction
+          if (currentState && currentState.lastInteraction && (Date.now() - currentState.lastInteraction >= SESSION_TIMEOUT_MS - 2000)) {
+            userStates.set(sender, { step: 'IDLE', contactId: currentState.contactId, lastInteraction: Date.now() });
+            const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
+            await this.logMessageToDb(sender, 'bot', timeoutMsg);
+            await this.logToCRM(sender, 'bot', timeoutMsg);
+            await this.whatsappService.sendTextMessage(sender, timeoutMsg);
+          }
+        } catch (e) {
+          logger.error('Error in active session timeout', e);
+        }
+      }, SESSION_TIMEOUT_MS);
 
     } catch (error) {
       logger.error('Error in handleIncomingMessage', error);
