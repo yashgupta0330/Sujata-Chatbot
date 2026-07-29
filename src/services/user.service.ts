@@ -132,35 +132,4 @@ export async function updateUserName(userId: string, newName: string): Promise<U
   }
 }
 
-/**
- * Updates the preferred language for a specific user.
- * 
- * @param userId - The unique ID of the user
- * @param language - The new preferred language code
- * @returns The updated user object
- */
-export async function updatePreferredLanguage(userId: string, language: SupportedLanguage): Promise<User> {
-  if (!SUPPORTED_LANGUAGES.includes(language)) {
-    throw new Error(`Unsupported language: '${language}'. Supported languages are: ${SUPPORTED_LANGUAGES.join(', ')}.`);
-  }
 
-  try {
-    return await prisma.user.update({
-      where: {
-        id: userId,
-      },
-      data: {
-        preferredLanguage: language,
-      },
-    });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2025') {
-        throw new Error(`Cannot update language: User with ID ${userId} not found.`);
-      }
-    }
-    // TODO: Replace with centralized logger (e.g., Pino/Winston) for production
-    console.error('[UserService:updatePreferredLanguage] Error:', error);
-    throw new Error('An unexpected error occurred while updating the language.');
-  }
-}

@@ -481,7 +481,7 @@ export class ConversationService {
 
       if (!conversation) {
         conversation = await prisma.conversation.create({
-          data: { userId: user.id, status: 'active' }
+          data: { userId: user.id, status: 'active', language: 'en' }
         });
       }
 
@@ -494,6 +494,31 @@ export class ConversationService {
       });
     } catch (error) {
       logger.error('Failed to log message to DB', error);
+    }
+  }
+
+  public async checkTimeouts() {
+    const states = loadStates();
+    const now = Date.now();
+    const SESSION_TIMEOUT_MS = 120000;
+
+    for (const sender in states) {
+      const state = states[sender];
+      
+      if (state.step === 'IDLE') continue;
+      
+      if (state.lastInteraction && (now - state.lastInteraction >= SESSION_TIMEOUT_MS - 2000)) {
+        try {
+          userStates.set(sender, { step: 'IDLE', contactId: state.contactId, lastInteraction: now });
+          const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
+          await this.logMessageToDb(sender, 'bot', timeoutMsg);
+          await this.logToCRM(sender, 'bot', timeoutMsg);
+          await this.whatsappService.sendTextMessage(sender, timeoutMsg);
+          logger.info(`Processed CRON timeout for ${sender}`);
+        } catch (e) {
+          logger.error(`Error in CRON session timeout for ${sender}`, e);
+        }
+      }
     }
   }
 }
