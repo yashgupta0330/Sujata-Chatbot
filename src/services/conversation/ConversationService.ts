@@ -17,6 +17,7 @@ interface UserState {
   productId?: string;
   productName?: string;
   lastInteraction?: number;
+  timeoutSent?: boolean;
 }
 
 // File-based state store in temp dir to prevent Next.js Fast Refresh loops
@@ -54,7 +55,8 @@ export const userStates = {
     if (!state.contactId && existing.contactId) {
       state.contactId = existing.contactId;
     }
-    state.lastInteraction = Date.now();
+    state.lastInteraction = state.lastInteraction ?? Date.now();
+    state.timeoutSent = state.timeoutSent ?? false;
     
     states[sender] = state;
     saveStates(states);
@@ -125,6 +127,41 @@ export class ConversationService {
     await this.logToCRM(sender, 'bot', translatedBody);
     return this.whatsappService.sendInteractiveList(sender, translatedBody, translatedButtonText, translatedSections);
   }
+
+  private async sendSessionTimeoutMessage(sender: string, contactId?: string) {
+    userStates.set(sender, { step: 'IDLE', contactId, timeoutSent: true });
+    const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
+    await this.logMessageToDb(sender, 'bot', timeoutMsg);
+    await this.logToCRM(sender, 'bot', timeoutMsg);
+    await this.whatsappService.sendTextMessage(sender, timeoutMsg);
+  }
+
+  private scheduleSessionTimeout(sender: string, expectedLastInteraction: number) {
+    const SESSION_TIMEOUT_MS = 120000;
+
+    if (activeTimeouts[sender]) {
+      clearTimeout(activeTimeouts[sender]);
+      delete activeTimeouts[sender];
+    }
+
+    activeTimeouts[sender] = setTimeout(async () => {
+      try {
+        const currentState = userStates.get(sender);
+
+        if (
+          currentState?.lastInteraction === expectedLastInteraction &&
+          !currentState.timeoutSent &&
+          Date.now() - currentState.lastInteraction >= SESSION_TIMEOUT_MS - 2000
+        ) {
+          await this.sendSessionTimeoutMessage(sender, currentState.contactId);
+        }
+      } catch (e) {
+        logger.error('Error in active session timeout', e);
+      } finally {
+        delete activeTimeouts[sender];
+      }
+    }, SESSION_TIMEOUT_MS);
+  }
   // ---------------------------
 
   public async handleIncomingMessage(incomingData: IncomingData) {
@@ -152,12 +189,6 @@ export class ConversationService {
     const now = Date.now();
     const SESSION_TIMEOUT_MS = 120000; // 120 seconds
 
-    // Clear existing active timeout because user just sent a message
-    if (activeTimeouts[sender]) {
-      clearTimeout(activeTimeouts[sender]);
-      delete activeTimeouts[sender];
-    }
-
     if (state.lastInteraction && (now - state.lastInteraction > SESSION_TIMEOUT_MS)) {
       state = { step: 'IDLE', contactId: state.contactId, lastInteraction: now };
       userStates.set(sender, state);
@@ -167,9 +198,14 @@ export class ConversationService {
          const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
          await this.logMessageToDb(sender, 'bot', timeoutMsg);
          await this.logToCRM(sender, 'bot', timeoutMsg);
+         userStates.set(sender, { step: 'IDLE', contactId: state.contactId, lastInteraction: now, timeoutSent: true });
          return this.whatsappService.sendTextMessage(sender, timeoutMsg);
       }
     }
+
+    userStates.set(sender, { ...state, lastInteraction: now, timeoutSent: false });
+    state = userStates.get(sender) || { step: 'IDLE' };
+    this.scheduleSessionTimeout(sender, state.lastInteraction!);
 
     try {
       // Handle Language Selection Reply
@@ -359,23 +395,6 @@ export class ConversationService {
         await this.sendTranslatedText(sender, "Sorry, I didn't understand that.", userLang);
       }
 
-      // Start the active 120s countdown timer
-      activeTimeouts[sender] = setTimeout(async () => {
-        try {
-          const currentState = userStates.get(sender);
-          // Only trigger if exactly 120s have passed since their last interaction
-          if (currentState && currentState.lastInteraction && (Date.now() - currentState.lastInteraction >= SESSION_TIMEOUT_MS - 2000)) {
-            userStates.set(sender, { step: 'IDLE', contactId: currentState.contactId, lastInteraction: Date.now() });
-            const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
-            await this.logMessageToDb(sender, 'bot', timeoutMsg);
-            await this.logToCRM(sender, 'bot', timeoutMsg);
-            await this.whatsappService.sendTextMessage(sender, timeoutMsg);
-          }
-        } catch (e) {
-          logger.error('Error in active session timeout', e);
-        }
-      }, SESSION_TIMEOUT_MS);
-
     } catch (error) {
       logger.error('Error in handleIncomingMessage', error);
       const userLang = this.languageService.hasLanguage(sender) ? this.languageService.getLanguage(sender) : 'en';
@@ -516,6 +535,11 @@ export class ConversationService {
 
       const diff = now - state.lastInteraction;
       console.log(`[CRON] User ${sender} diff: ${diff}ms (needs >= 120000ms)`);
+
+      if (state.timeoutSent) {
+        console.log(`[CRON] User ${sender} already received timeout message. Skipping.`);
+        continue;
+      }
       
       if (diff >= SESSION_TIMEOUT_MS - 2000) {
         // If they are already IDLE, they might be waiting at Language Selector.
@@ -526,7 +550,7 @@ export class ConversationService {
         
         console.log(`[CRON] FIRING TIMEOUT FOR ${sender}!`);
         try {
-          userStates.set(sender, { step: 'IDLE', contactId: state.contactId, lastInteraction: now });
+          userStates.set(sender, { step: 'IDLE', contactId: state.contactId, lastInteraction: now, timeoutSent: true });
           const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
           await this.logMessageToDb(sender, 'bot', timeoutMsg);
           await this.logToCRM(sender, 'bot', timeoutMsg);
