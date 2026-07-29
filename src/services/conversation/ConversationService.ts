@@ -498,16 +498,33 @@ export class ConversationService {
   }
 
   public async checkTimeouts() {
+    console.log('[CRON] checkTimeouts started. Reading states from disk...');
     const states = loadStates();
     const now = Date.now();
     const SESSION_TIMEOUT_MS = 120000;
+    
+    console.log(`[CRON] Total users in state: ${Object.keys(states).length}`);
 
     for (const sender in states) {
       const state = states[sender];
+      console.log(`[CRON] Checking user ${sender} | Step: ${state.step} | lastInteraction: ${state.lastInteraction}`);
       
-      if (state.step === 'IDLE') continue;
+      if (!state.lastInteraction) {
+        console.log(`[CRON] User ${sender} has no lastInteraction timestamp. Skipping.`);
+        continue;
+      }
+
+      const diff = now - state.lastInteraction;
+      console.log(`[CRON] User ${sender} diff: ${diff}ms (needs >= 120000ms)`);
       
-      if (state.lastInteraction && (now - state.lastInteraction >= SESSION_TIMEOUT_MS - 2000)) {
+      if (diff >= SESSION_TIMEOUT_MS - 2000) {
+        // If they are already IDLE, they might be waiting at Language Selector.
+        // Or they might have been reset. 
+        if (state.step === 'IDLE') {
+          console.log(`[CRON] User ${sender} is already IDLE but timed out. Sending timeout message anyway so they know to type Hi.`);
+        }
+        
+        console.log(`[CRON] FIRING TIMEOUT FOR ${sender}!`);
         try {
           userStates.set(sender, { step: 'IDLE', contactId: state.contactId, lastInteraction: now });
           const timeoutMsg = "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
@@ -515,10 +532,15 @@ export class ConversationService {
           await this.logToCRM(sender, 'bot', timeoutMsg);
           await this.whatsappService.sendTextMessage(sender, timeoutMsg);
           logger.info(`Processed CRON timeout for ${sender}`);
+          console.log(`[CRON] Successfully sent timeout to ${sender}`);
         } catch (e) {
           logger.error(`Error in CRON session timeout for ${sender}`, e);
+          console.error(`[CRON] Failed to send timeout to ${sender}`, e);
         }
+      } else {
+        console.log(`[CRON] User ${sender} has not timed out yet.`);
       }
     }
+    console.log('[CRON] checkTimeouts finished.');
   }
 }
