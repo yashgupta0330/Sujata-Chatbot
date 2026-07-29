@@ -127,7 +127,7 @@ export class ConversationService {
 
     const userContent = text || listReplyTitle || buttonReplyId || messageType || 'Unknown';
     
-    await this.logMessageToDb(sender, 'user', userContent);
+    await this.logMessageToDb(sender, 'user', userContent, senderName);
 
     try {
       await this.logToCRM(sender, 'user', userContent);
@@ -421,9 +421,9 @@ export class ConversationService {
     }
   }
 
-  private async logMessageToDb(sender: string, role: 'user' | 'bot', content: string) {
+  private async logMessageToDb(sender: string, role: 'user' | 'bot', content: string, senderName?: string) {
     try {
-      const user = await findOrCreateUser(sender);
+      const user = await findOrCreateUser(sender, senderName);
       
       let conversation = await prisma.conversation.findFirst({
         where: { userId: user.id, status: 'active' }
