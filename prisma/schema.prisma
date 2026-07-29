@@ -10,7 +10,9 @@ datasource db {
 model Message {
   id          String   @id @default(uuid())
   phoneNumber String
-  role        String   // 'user' or 'bot'
+  role        String   // "user" or "bot"
   content     String
   createdAt   DateTime @default(now())
+
+  @@map("message")
 }
