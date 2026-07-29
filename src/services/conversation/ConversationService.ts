@@ -3,6 +3,7 @@ import { WhatsAppService } from '../whatsapp/WhatsAppService';
 import { LanguageService } from '../language/LanguageService';
 import { logger } from '../../utils/logger';
 import { prisma } from '../../lib/prisma';
+import { findOrCreateUser } from '../user.service';
 
 import fs from 'fs';
 import path from 'path';
@@ -74,7 +75,7 @@ export class ConversationService {
   // --- Translation Helpers ---
   private async sendTranslatedText(sender: string, text: string, lang: string) {
     const translated = await this.languageService.translate(text, lang, 'text');
-    try { await prisma.message.create({ data: { phoneNumber: sender, role: 'bot', content: translated } }); } catch (e) { logger.error('DB Error', e); }
+    await this.logMessageToDb(sender, 'bot', translated);
     await this.logToCRM(sender, 'bot', translated);
     return this.whatsappService.sendTextMessage(sender, translated);
   }
@@ -85,7 +86,7 @@ export class ConversationService {
       id: b.id,
       title: await this.languageService.translate(b.title, lang, 'button')
     })));
-    try { await prisma.message.create({ data: { phoneNumber: sender, role: 'bot', content: translatedText } }); } catch (e) { logger.error('DB Error', e); }
+    await this.logMessageToDb(sender, 'bot', translatedText);
     await this.logToCRM(sender, 'bot', translatedText);
     return this.whatsappService.sendInteractiveButtons(sender, translatedText, translatedButtons);
   }
@@ -109,7 +110,7 @@ export class ConversationService {
       })))
     })));
 
-    try { await prisma.message.create({ data: { phoneNumber: sender, role: 'bot', content: translatedBody } }); } catch (e) { logger.error('DB Error', e); }
+    await this.logMessageToDb(sender, 'bot', translatedBody);
     await this.logToCRM(sender, 'bot', translatedBody);
     return this.whatsappService.sendInteractiveList(sender, translatedBody, translatedButtonText, translatedSections);
   }
@@ -126,17 +127,7 @@ export class ConversationService {
 
     const userContent = text || listReplyTitle || buttonReplyId || messageType || 'Unknown';
     
-    try {
-      await prisma.message.create({
-        data: {
-          phoneNumber: sender,
-          role: 'user',
-          content: userContent,
-        }
-      });
-    } catch (dbError) {
-      logger.error('Failed to save user message to DB', dbError);
-    }
+    await this.logMessageToDb(sender, 'user', userContent);
 
     try {
       await this.logToCRM(sender, 'user', userContent);
@@ -346,7 +337,7 @@ export class ConversationService {
     const text = `Hi ${name} 👋\nI can chat in multiple languages.\nPlease select your preferred language.`;
     const buttonText = "Choose";
     
-    try { await prisma.message.create({ data: { phoneNumber: sender, role: 'bot', content: text } }); } catch (e) { logger.error('DB Error', e); }
+    await this.logMessageToDb(sender, 'bot', text);
     await this.logToCRM(sender, 'bot', text);
     
     // We intentionally DO NOT translate the language selector itself, 
@@ -427,6 +418,32 @@ export class ConversationService {
       }
     } catch (e) {
       logger.error('Failed to log to CRM', e);
+    }
+  }
+
+  private async logMessageToDb(sender: string, role: 'user' | 'bot', content: string) {
+    try {
+      const user = await findOrCreateUser(sender);
+      
+      let conversation = await prisma.conversation.findFirst({
+        where: { userId: user.id, status: 'active' }
+      });
+
+      if (!conversation) {
+        conversation = await prisma.conversation.create({
+          data: { userId: user.id, status: 'active' }
+        });
+      }
+
+      await prisma.message.create({
+        data: {
+          conversationId: conversation.id,
+          senderType: role,
+          content: content
+        }
+      });
+    } catch (error) {
+      logger.error('Failed to log message to DB', error);
     }
   }
 }
