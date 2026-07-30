@@ -88,8 +88,8 @@ export class ConversationService {
   // --- Translation Helpers ---
   private async sendTranslatedText(sender: string, text: string, lang: string) {
     const translated = await this.languageService.translate(text, lang, "text");
-    await this.logMessageToDb(sender, "bot", translated);
-    await this.logToCRM(sender, "bot", translated);
+    await this.logMessageToDb(sender, "bot", text);
+    await this.logToCRM(sender, "bot", text);
     return this.whatsappService.sendTextMessage(sender, translated);
   }
 
@@ -110,8 +110,8 @@ export class ConversationService {
         title: await this.languageService.translate(b.title, lang, "button"),
       })),
     );
-    await this.logMessageToDb(sender, "bot", translatedText);
-    await this.logToCRM(sender, "bot", translatedText);
+    await this.logMessageToDb(sender, "bot", text);
+    await this.logToCRM(sender, "bot", text);
     return this.whatsappService.sendInteractiveButtons(
       sender,
       translatedText,
@@ -167,8 +167,8 @@ export class ConversationService {
       })),
     );
 
-    await this.logMessageToDb(sender, "bot", translatedBody);
-    await this.logToCRM(sender, "bot", translatedBody);
+    await this.logMessageToDb(sender, "bot", bodyText);
+    await this.logToCRM(sender, "bot", bodyText);
     return this.whatsappService.sendInteractiveList(
       sender,
       translatedBody,
@@ -226,8 +226,22 @@ export class ConversationService {
     const listReplyTitle = incomingData.listReplyTitle;
     const messageType = incomingData.messageType;
 
-    const userContent =
+    let userContent =
       text || listReplyTitle || buttonReplyId || messageType || "Unknown";
+
+    const currentLang = this.languageService.hasLanguage(sender)
+      ? this.languageService.getLanguage(sender)
+      : "en";
+
+    // Translate user text or list title back to English for DB logging
+    if (currentLang !== "en" && (text || listReplyTitle)) {
+      const textToTranslate = text || listReplyTitle || "";
+      const englishContent = await this.languageService.translateToEnglish(
+        textToTranslate,
+        currentLang
+      );
+      userContent = englishContent;
+    }
 
     await this.logMessageToDb(sender, "user", userContent, senderName);
 
@@ -454,7 +468,7 @@ export class ConversationService {
             category: state.category!,
             productId: state.productId!,
             productName: state.productName!,
-            issueDescription: text!,
+            issueDescription: userContent as string,
           });
 
           const replyText = `✅ Your service request has been created successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will contact you shortly.`;
@@ -508,7 +522,7 @@ export class ConversationService {
             category: "Enquiry",
             productId: "General",
             productName: "General Enquiry",
-            issueDescription: text!,
+            issueDescription: userContent as string,
           });
 
           const replyText = `✅ Your enquiry has been received successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will review it and contact you shortly.`;

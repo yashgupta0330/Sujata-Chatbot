@@ -99,4 +99,26 @@ export class LanguageService {
       return fallback;
     }
   }
+
+  /**
+   * Translates text from the user's language back to English.
+   */
+  public async translateToEnglish(text: string, fromLanguage: string): Promise<string> {
+    if (fromLanguage === 'en' || !text) {
+      return text;
+    }
+
+    try {
+      logger.info(`[AI Translation] Translating to English`, { text, fromLanguage });
+
+      // Dynamically import to support Next.js / Node.js environments
+      const translate = (await import('google-translate-api-x')).default;
+      
+      const res = await translate(text, { from: fromLanguage, to: 'en' });
+      return res.text;
+    } catch (error) {
+      logger.error('Reverse translation error', error);
+      return text;
+    }
+  }
 }
