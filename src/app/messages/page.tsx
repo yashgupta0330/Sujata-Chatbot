@@ -7,66 +7,74 @@ export const dynamic = 'force-dynamic';
 export default async function MessagesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; type?: string }>;
 }) {
-  const { q } = await searchParams;
+  const { q, type } = await searchParams;
   const query = q?.trim();
+  const filterType = type || 'all';
 
   let userMatch = null;
   let messageMatch = null;
   let conversationMatch = null;
 
   if (query) {
-    // Attempt to find by User (ID or Phone)
-    userMatch = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { id: query },
-          { phoneNumber: { contains: query } }
-        ]
-      },
-      include: {
-        conversations: {
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          include: {
-            messages: {
-              orderBy: { createdAt: 'desc' },
-              take: 5,
+    // Attempt to find by User (ID, Phone, or Name)
+    if (filterType === 'all' || filterType === 'user') {
+      userMatch = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { id: query },
+            { phoneNumber: { contains: query } },
+            { name: { contains: query } }
+          ]
+        },
+        include: {
+          conversations: {
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+            include: {
+              messages: {
+                orderBy: { createdAt: 'asc' },
+                take: 100,
+              }
             }
           }
         }
-      }
-    });
+      });
+    }
 
     // Attempt to find by Message ID
-    messageMatch = await prisma.message.findFirst({
-      where: {
-        OR: [
-          { id: query },
-          { whatsappMessageId: query }
-        ]
-      },
-      include: {
-        conversation: {
-          include: {
-            user: true
+    if (filterType === 'all' || filterType === 'message') {
+      messageMatch = await prisma.message.findFirst({
+        where: {
+          OR: [
+            { id: query },
+            { whatsappMessageId: query }
+          ]
+        },
+        include: {
+          conversation: {
+            include: {
+              user: true
+            }
           }
         }
-      }
-    });
+      });
+    }
 
     // Attempt to find by Conversation ID
-    conversationMatch = await prisma.conversation.findUnique({
-      where: { id: query },
-      include: {
-        user: true,
-        messages: {
-          orderBy: { createdAt: 'desc' },
-          take: 50,
+    if (filterType === 'all' || filterType === 'conversation') {
+      conversationMatch = await prisma.conversation.findUnique({
+        where: { id: query },
+        include: {
+          user: true,
+          messages: {
+            orderBy: { createdAt: 'asc' },
+            take: 100,
+          }
         }
-      }
-    });
+      });
+    }
   }
 
   const hasResults = userMatch || messageMatch || conversationMatch;
@@ -91,6 +99,23 @@ export default async function MessagesPage({
         {/* Search Bar */}
         <div className="bg-white/5 backdrop-blur-xl border border-white/10 p-8 rounded-3xl shadow-xl">
           <form method="GET" action="/messages" className="flex flex-col md:flex-row gap-4 items-center">
+            
+            <div className="w-full md:w-1/4 relative">
+              <select
+                name="type"
+                defaultValue={filterType}
+                className="w-full bg-black/40 border border-white/10 text-white rounded-2xl px-4 py-5 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all text-lg appearance-none cursor-pointer"
+              >
+                <option value="all">Any Type</option>
+                <option value="user">User</option>
+                <option value="conversation">Conversation</option>
+                <option value="message">Message</option>
+              </select>
+              <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none">
+                <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+              </div>
+            </div>
+
             <div className="flex-1 w-full relative">
               <div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none">
                 <svg className="h-6 w-6 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -101,7 +126,7 @@ export default async function MessagesPage({
                 type="text" 
                 name="q" 
                 defaultValue={query || ""}
-                placeholder="Search by Phone Number, User ID, Message ID, or Conversation ID..." 
+                placeholder="Search by Name, Phone, or ID..." 
                 className="w-full bg-black/40 border border-white/10 text-white placeholder-gray-500 rounded-2xl pl-14 pr-4 py-5 focus:outline-none focus:ring-2 focus:ring-blue-500/50 transition-all text-lg shadow-inner"
                 required
               />
@@ -123,7 +148,7 @@ export default async function MessagesPage({
                   <svg className="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                 </div>
                 <p className="text-xl font-medium text-gray-300">No records found matching your query.</p>
-                <p className="text-gray-500 mt-2">Try double-checking the ID or phone number.</p>
+                <p className="text-gray-500 mt-2">Try double-checking the ID, name, or phone number.</p>
               </div>
             )}
 
@@ -141,9 +166,10 @@ export default async function MessagesPage({
                     </div>
                   </div>
                   <span className="px-4 py-1 bg-blue-500/20 text-blue-400 rounded-full text-sm font-semibold border border-blue-500/20 w-fit">
-                    Primary Match
+                    User Match
                   </span>
                 </div>
+                
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="bg-black/30 p-5 rounded-2xl border border-white/5">
                     <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Name</p>
@@ -162,6 +188,53 @@ export default async function MessagesPage({
                     <p className="text-gray-100 font-medium text-lg">{userMatch.conversations.length} total</p>
                   </div>
                 </div>
+
+                {userMatch.conversations.length > 0 && (
+                  <div className="mt-8 space-y-4">
+                    <h4 className="text-sm text-gray-400 font-bold uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"></path></svg>
+                      Recent Chats (Sessions)
+                    </h4>
+                    
+                    <div className="space-y-3">
+                      {userMatch.conversations.map((conv, index) => (
+                        <details key={conv.id} className="group bg-black/20 rounded-2xl border border-white/10 overflow-hidden" open={index === 0}>
+                          <summary className="p-5 cursor-pointer bg-white/5 hover:bg-white/10 list-none flex justify-between items-center transition-colors">
+                            <div className="flex items-center space-x-4">
+                              <span className={`w-2.5 h-2.5 rounded-full ${conv.status === 'active' ? 'bg-green-500 shadow-[0_0_10px_#22c55e]' : 'bg-gray-500'}`}></span>
+                              <div>
+                                <p className="font-semibold text-gray-200">Session from {new Date(conv.startedAt).toLocaleString()}</p>
+                                <p className="text-xs text-gray-500 font-mono mt-1">ID: {conv.id} • {conv.messages.length} messages</p>
+                              </div>
+                            </div>
+                            <div className="text-blue-400 bg-blue-500/10 p-2 rounded-full group-open:rotate-180 transition-transform duration-300">
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                            </div>
+                          </summary>
+                          
+                          <div className="p-6 bg-black/40 border-t border-white/5">
+                            {conv.messages.length === 0 ? (
+                              <p className="text-gray-500 text-sm italic">No messages in this session.</p>
+                            ) : (
+                              <div className="space-y-4 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
+                                {conv.messages.map(msg => (
+                                  <div key={msg.id} className={`flex ${msg.senderType === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                    <div className={`max-w-[85%] rounded-2xl px-5 py-4 shadow-lg ${msg.senderType === 'user' ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-br-none' : 'bg-white/10 text-gray-100 rounded-bl-none border border-white/5'}`}>
+                                      <p className="text-base leading-relaxed">{msg.content}</p>
+                                      <p className={`text-[11px] font-medium mt-2 ${msg.senderType === 'user' ? 'text-blue-200' : 'text-gray-500'} text-right`}>
+                                        {new Date(msg.createdAt).toLocaleTimeString()}
+                                      </p>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </details>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -178,6 +251,9 @@ export default async function MessagesPage({
                       <p className="text-sm text-gray-400 font-mono mt-1">ID: {conversationMatch.id}</p>
                     </div>
                   </div>
+                  <span className="px-4 py-1 bg-purple-500/20 text-purple-400 rounded-full text-sm font-semibold border border-purple-500/20 w-fit">
+                    Conversation Match
+                  </span>
                 </div>
                 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -236,6 +312,9 @@ export default async function MessagesPage({
                       <p className="text-sm text-gray-400 font-mono mt-1">ID: {messageMatch.id}</p>
                     </div>
                   </div>
+                  <span className="px-4 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-sm font-semibold border border-emerald-500/20 w-fit">
+                    Message Match
+                  </span>
                 </div>
                 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -289,6 +368,12 @@ export default async function MessagesPage({
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
           background: rgba(255, 255, 255, 0.2);
+        }
+        details > summary {
+          list-style: none;
+        }
+        details > summary::-webkit-details-marker {
+          display: none;
         }
       `}} />
     </main>
