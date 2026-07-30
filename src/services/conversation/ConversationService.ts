@@ -23,19 +23,29 @@ interface UserState {
 // File-based state store in temp dir to prevent Next.js Fast Refresh loops
 const STATE_FILE = path.join(os.tmpdir(), "whatsapp_poc_userStates.json");
 
+const globalForStates = global as unknown as { userStates?: Record<string, UserState> };
+
 function loadStates(): Record<string, UserState> {
+  if (globalForStates.userStates) {
+    return globalForStates.userStates;
+  }
+  let states: Record<string, UserState> = {};
   try {
     if (fs.existsSync(STATE_FILE)) {
       const data = fs.readFileSync(STATE_FILE, "utf-8");
-      return JSON.parse(data);
+      if (data.trim()) {
+        states = JSON.parse(data);
+      }
     }
   } catch (error) {
     logger.error("Error reading state file", error);
   }
-  return {};
+  globalForStates.userStates = states;
+  return states;
 }
 
 function saveStates(states: Record<string, UserState>) {
+  globalForStates.userStates = states;
   try {
     fs.writeFileSync(STATE_FILE, JSON.stringify(states, null, 2));
   } catch (error) {

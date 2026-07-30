@@ -6,19 +6,29 @@ import { logger } from '../../utils/logger';
 // In-memory store file for languages (prevents Next.js Fast Refresh loops)
 const LANG_STATE_FILE = path.join(os.tmpdir(), 'whatsapp_poc_userLanguages.json');
 
+const globalForLanguage = global as unknown as { userLanguages?: Record<string, string> };
+
 function loadLanguages(): Record<string, string> {
+  if (globalForLanguage.userLanguages) {
+    return globalForLanguage.userLanguages;
+  }
+  let states: Record<string, string> = {};
   try {
     if (fs.existsSync(LANG_STATE_FILE)) {
       const data = fs.readFileSync(LANG_STATE_FILE, 'utf-8');
-      return JSON.parse(data);
+      if (data.trim()) {
+        states = JSON.parse(data);
+      }
     }
   } catch (error) {
     logger.error('Error reading language state file', error);
   }
-  return {};
+  globalForLanguage.userLanguages = states;
+  return states;
 }
 
 function saveLanguages(states: Record<string, string>) {
+  globalForLanguage.userLanguages = states;
   try {
     fs.writeFileSync(LANG_STATE_FILE, JSON.stringify(states, null, 2));
   } catch (error) {
