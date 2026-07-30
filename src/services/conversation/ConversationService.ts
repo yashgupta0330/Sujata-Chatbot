@@ -669,9 +669,18 @@ export class ConversationService {
         where: { userId: user.id, status: "active" },
       });
 
+      const istDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+
       if (!conversation) {
         conversation = await prisma.conversation.create({
-          data: { userId: user.id, status: "active", language: "en" },
+          data: { 
+            userId: user.id, 
+            status: "active", 
+            language: "en",
+            createdAt: istDate,
+            startedAt: istDate,
+            lastMessageAt: istDate,
+          },
         });
       }
 
@@ -680,6 +689,7 @@ export class ConversationService {
           conversationId: conversation.id,
           senderType: role,
           content: content,
+          createdAt: istDate,
         },
       });
     } catch (error) {

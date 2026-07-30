@@ -45,10 +45,12 @@ export async function createUser(phoneNumber: string, name?: string): Promise<Us
   const cleanName = name?.trim();
   
   try {
+    const istDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     return await prisma.user.create({
       data: {
         phoneNumber: normalizedPhone,
         ...(cleanName && { name: cleanName }),
+        createdAt: istDate,
       },
     });
   } catch (error) {
@@ -77,6 +79,7 @@ export async function findOrCreateUser(phoneNumber: string, name?: string): Prom
   const cleanName = name?.trim();
   
   try {
+    const istDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     return await prisma.user.upsert({
       where: {
         phoneNumber: normalizedPhone,
@@ -85,6 +88,7 @@ export async function findOrCreateUser(phoneNumber: string, name?: string): Prom
       create: {
         phoneNumber: normalizedPhone,
         ...(cleanName && { name: cleanName }),
+        createdAt: istDate,
       },
     });
   } catch (error) {
