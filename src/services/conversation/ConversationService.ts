@@ -307,18 +307,22 @@ export class ConversationService {
         await this.languageService.saveLanguage(sender, selectedLang);
 
         const contact = await this.crmProvider.searchContactByPhone(sender);
-        if (contact) {
-          state.contactId = contact.id;
-          await this.sendMainMenu(sender, contact.firstName, selectedLang);
-          await userStates.set(sender, { ...state, step: "MAIN_MENU" });
-        } else {
-          await this.sendTranslatedText(
-            sender,
-            "Hello! We couldn't find your number in our system. Please reply with your First Name to register.",
-            selectedLang,
-          );
-          await userStates.set(sender, { step: "ONBOARDING_NAME" });
+        let currentContactId = contact?.id;
+        const firstName = contact?.firstName || senderName || "Customer";
+        
+        if (!contact) {
+            const newContact = await this.crmProvider.createContact(firstName, sender);
+            currentContactId = newContact.id;
         }
+
+        state.contactId = currentContactId;
+        if (contact) {
+          state.email = contact.email;
+          state.address = contact.address;
+          state.pincode = contact.pincode;
+        }
+        await this.sendMainMenu(sender, firstName, selectedLang);
+        await userStates.set(sender, { ...state, step: "MAIN_MENU" });
         return;
       }
 
@@ -362,6 +366,11 @@ export class ConversationService {
         if (buttonReplyId === "SERVICE_REQUEST") {
           // Check if user has all required onboarding data
           if (!state.email || !state.address || !state.pincode) {
+            await this.sendTranslatedText(
+              sender,
+              "Dear Customer,\nI am your Customer care agent 👨💻 and it seems you are contacting me for the first time.\nI will help you, but I require a few details",
+              userLang,
+            );
             await this.sendTranslatedText(
               sender,
               "Please enter your valid Email\n\nPlease enter esc to Exit chat",
@@ -517,47 +526,26 @@ export class ConversationService {
 
       // 3. Initial Routing & Contact Lookup
       if (state.step === "IDLE" || !state.contactId) {
-        const contact = await this.crmProvider.searchContactByPhone(sender);
+        let contact = await this.crmProvider.searchContactByPhone(sender);
+        const firstName = contact?.firstName || senderName || "Customer";
 
         if (!contact) {
-          if (state.step !== "ONBOARDING_NAME") {
-            await this.sendTranslatedText(
-              sender,
-              "Hello! We couldn't find your number in our system. Please reply with your First Name to register.",
-              userLang,
-            );
-            await userStates.set(sender, { step: "ONBOARDING_NAME" });
-            return;
-          }
-        } else {
-          state.contactId = contact.id;
-          state.email = contact.email;
-          state.address = contact.address;
-          state.pincode = contact.pincode;
-          
-          if (state.step === "IDLE") {
-            await this.sendMainMenu(sender, contact.firstName, userLang);
-            await userStates.set(sender, { ...state, step: "MAIN_MENU" });
-            return;
-          }
+           contact = await this.crmProvider.createContact(firstName, sender);
+        }
+
+        state.contactId = contact.id;
+        state.email = contact.email;
+        state.address = contact.address;
+        state.pincode = contact.pincode;
+        
+        if (state.step === "IDLE") {
+          await this.sendMainMenu(sender, firstName, userLang);
+          await userStates.set(sender, { ...state, step: "MAIN_MENU" });
+          return;
         }
       }
 
       // 4. State Machine processing (Text inputs)
-      if (state.step === "ONBOARDING_NAME" && messageType === "text") {
-        const newContact = await this.crmProvider.createContact(text!, sender);
-        state.contactId = newContact.id;
-
-        await this.sendTranslatedText(
-          sender,
-          `Thank you, ${newContact.firstName}. Your profile has been created.`,
-          userLang,
-        );
-
-        await this.sendMainMenu(sender, newContact.firstName, userLang);
-        await userStates.set(sender, { ...state, step: "MAIN_MENU" });
-        return;
-      }
 
       if (state.step === "ONBOARDING_EMAIL" && messageType === "text") {
         state.email = text!;
