@@ -11,8 +11,16 @@ export interface ICRMProvider {
    * Create a new contact
    * @param firstName The contact's first name
    * @param phone The contact's phone number
+   * @param email The contact's email address
+   * @param address The contact's address
+   * @param pincode The contact's pincode
    */
-  createContact(firstName: string, phone: string): Promise<Contact>;
+  createContact(firstName: string, phone: string, email?: string, address?: string, pincode?: string): Promise<Contact>;
+
+  /**
+   * Update an existing contact
+   */
+  updateContact?(contactId: string, email?: string, address?: string, pincode?: string): Promise<void>;
 
   /**
    * Get a list of top-level service categories

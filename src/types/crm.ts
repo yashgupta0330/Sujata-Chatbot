@@ -2,6 +2,9 @@ export interface Contact {
   id: string;
   firstName: string;
   phone: string;
+  email?: string;
+  address?: string;
+  pincode?: string;
 }
 
 export interface ServiceCategory {
@@ -26,8 +29,10 @@ export interface Ticket {
 export interface TicketCreationParams {
   contactId: string;
   category: string;
-  productId: string;
-  productName: string;
-  issueDescription: string;
+  productId?: string;
+  productName?: string;
+  brand?: string;
+  issue?: string;
+  issueDescription?: string;
   source?: string;
 }

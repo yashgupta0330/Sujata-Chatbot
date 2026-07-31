@@ -71,7 +71,7 @@ export class HubSpotService implements ICRMProvider {
             ]
           }
         ],
-        properties: ["firstname", "lastname", "phone", "mobilephone"],
+        properties: ["firstname", "lastname", "phone", "mobilephone", "email", "address", "zip"],
         limit: 1
       };
 
@@ -85,7 +85,10 @@ export class HubSpotService implements ICRMProvider {
         return {
           id: result.id,
           firstName: result.properties.firstname || 'Customer',
-          phone: result.properties.phone || result.properties.mobilephone
+          phone: result.properties.phone || result.properties.mobilephone,
+          email: result.properties.email,
+          address: result.properties.address,
+          pincode: result.properties.zip
         };
       }
       return null;
@@ -95,11 +98,14 @@ export class HubSpotService implements ICRMProvider {
     }
   }
 
-  async createContact(firstName: string, phone: string): Promise<Contact> {
+  async createContact(firstName: string, phone: string, email?: string, address?: string, pincode?: string): Promise<Contact> {
     const payload = {
       properties: {
         firstname: firstName,
         phone: phone,
+        email: email || undefined,
+        address: address || undefined,
+        zip: pincode || undefined,
         hs_lead_status: "NEW"
       }
     };
@@ -114,8 +120,28 @@ export class HubSpotService implements ICRMProvider {
     return {
       id: data.id,
       firstName: data.properties.firstname,
-      phone: data.properties.phone
+      phone: data.properties.phone,
+      email: data.properties.email,
+      address: data.properties.address,
+      pincode: data.properties.zip
     };
+  }
+
+  async updateContact(contactId: string, email?: string, address?: string, pincode?: string): Promise<void> {
+    const payload = {
+      properties: {
+        email: email || undefined,
+        address: address || undefined,
+        zip: pincode || undefined
+      }
+    };
+
+    await this.fetchApi(`/crm/v3/objects/contacts/${contactId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+
+    logger.info('Contact Updated in HubSpot', { contactId });
   }
 
   async getServiceCategories(): Promise<ServiceCategory[]> {
@@ -169,10 +195,12 @@ export class HubSpotService implements ICRMProvider {
     try {
       const categoryPart = params.category && params.category !== 'HubSpot' ? ` - ${params.category}` : '';
       
+      const subjectLine = params.brand ? `Support Request: ${params.brand} - ${params.category} - ${params.issue}` : `Support Request: ${params.productName || 'Unknown Product'}${categoryPart}`;
+      
       const payload = {
         properties: {
-          subject: `Support Request: ${params.productName}${categoryPart}`,
-          content: params.issueDescription,
+          subject: subjectLine,
+          content: params.issueDescription || `${params.brand} > ${params.category} > ${params.issue}`,
           hs_pipeline: "0",
           hs_pipeline_stage: "1", // Open stage
           hs_ticket_priority: "HIGH"

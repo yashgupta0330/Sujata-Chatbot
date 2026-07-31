@@ -10,7 +10,12 @@ import { findOrCreateUser } from "../user.service";
 interface UserState {
   step: string;
   contactId?: string;
+  email?: string;
+  address?: string;
+  pincode?: string;
+  brand?: string;
   category?: string;
+  issue?: string;
   productId?: string;
   productName?: string;
   lastInteraction?: number;
@@ -300,22 +305,40 @@ export class ConversationService {
 
       const userLang = await this.languageService.getLanguage(sender);
 
-      // 1. Global Interruption: Go Back
-      if (messageType === "text" && text === "0") {
-        state = { step: "IDLE" };
+      // 1. Global Interruption: Go Back / Exit
+      if (messageType === "text" && (text === "0" || (text && text.toLowerCase() === "esc"))) {
+        state = { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode };
         await userStates.set(sender, state);
+        if (text && text.toLowerCase() === "esc") {
+          await this.sendTranslatedText(sender, "Chat exited. Type anything to start again.", userLang);
+          return;
+        }
       }
 
       // 2. Stateless Interactive Routing (Bypass IDLE check if button clicked)
       if (messageType === "interactive") {
         if (buttonReplyId === "SERVICE_REQUEST") {
-          await this.sendProductsList(sender, "", userLang);
-          await userStates.set(sender, {
-            ...state,
-            step: "WAITING_FOR_PRODUCT",
-            category: "HubSpot",
-          });
-          return;
+          // Check if user has all required onboarding data
+          if (!state.email || !state.address || !state.pincode) {
+            await this.sendTranslatedText(
+              sender,
+              "Please enter your valid Email\n\nPlease enter esc to Exit chat",
+              userLang,
+            );
+            await userStates.set(sender, {
+              ...state,
+              step: "ONBOARDING_EMAIL",
+            });
+            return;
+          } else {
+            // Already onboarded, ask for Brand
+            await this.sendBrandsList(sender, userLang);
+            await userStates.set(sender, {
+              ...state,
+              step: "WAITING_FOR_BRAND",
+            });
+            return;
+          }
         }
 
         if (buttonReplyId === "TRACK_TICKET") {
@@ -338,6 +361,73 @@ export class ConversationService {
             step: "WAITING_FOR_ENQUIRY_PRODUCT",
             category: "HubSpot",
           });
+          return;
+        }
+
+        if (listReplyId === "GO_MAIN") {
+          await this.sendMainMenu(sender, state.contactId ? "Customer" : "", userLang);
+          await userStates.set(sender, { ...state, step: "MAIN_MENU" });
+          return;
+        }
+
+        if (listReplyId === "GO_PREVIOUS") {
+          if (state.step === "WAITING_FOR_CATEGORY") {
+            await this.sendBrandsList(sender, userLang);
+            await userStates.set(sender, { ...state, step: "WAITING_FOR_BRAND" });
+            return;
+          } else if (state.step === "WAITING_FOR_ISSUE") {
+            await this.sendTriageCategoryList(sender, userLang);
+            await userStates.set(sender, { ...state, step: "WAITING_FOR_CATEGORY" });
+            return;
+          }
+        }
+
+        if (listReplyId?.startsWith("BRAND_")) {
+          state.brand = listReplyTitle || undefined;
+          await this.sendTriageCategoryList(sender, userLang);
+          await userStates.set(sender, { ...state, step: "WAITING_FOR_CATEGORY" });
+          return;
+        }
+
+        if (listReplyId?.startsWith("TCAT_")) {
+          state.category = listReplyTitle || undefined;
+          await this.sendIssueList(sender, userLang);
+          await userStates.set(sender, { ...state, step: "WAITING_FOR_ISSUE" });
+          return;
+        }
+
+        if (listReplyId?.startsWith("ISSUE_")) {
+          state.issue = listReplyTitle || undefined;
+          state.productName = state.brand; // Map for TicketCreationParams
+          
+          await this.sendTranslatedText(
+            sender,
+            "Creating your service request. Please wait...",
+            userLang,
+          );
+
+          try {
+            const ticket = await this.crmProvider.createTicket({
+              contactId: state.contactId!,
+              category: state.category!,
+              brand: state.brand,
+              issue: state.issue,
+              productId: "", // we aren't using product ID anymore for triage
+              productName: state.productName || "Unknown",
+              issueDescription: `${state.brand} > ${state.category} > ${state.issue}`,
+            });
+
+            const replyText = `✅ Your service request has been created successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will contact you shortly.`;
+            await this.sendTranslatedText(sender, replyText, userLang);
+            await userStates.set(sender, { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode });
+          } catch (error) {
+            await this.sendTranslatedText(
+              sender,
+              "Sorry, our system is temporarily unavailable. Please try again later.",
+              userLang,
+            );
+            await userStates.set(sender, { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode });
+          }
           return;
         }
 
@@ -399,6 +489,10 @@ export class ConversationService {
           }
         } else {
           state.contactId = contact.id;
+          state.email = contact.email;
+          state.address = contact.address;
+          state.pincode = contact.pincode;
+          
           if (state.step === "IDLE") {
             await this.sendMainMenu(sender, contact.firstName, userLang);
             await userStates.set(sender, { ...state, step: "MAIN_MENU" });
@@ -420,6 +514,36 @@ export class ConversationService {
 
         await this.sendMainMenu(sender, newContact.firstName, userLang);
         await userStates.set(sender, { ...state, step: "MAIN_MENU" });
+        return;
+      }
+
+      if (state.step === "ONBOARDING_EMAIL" && messageType === "text") {
+        state.email = text!;
+        await this.sendTranslatedText(sender, "Please type your Full Address\n\nPlease enter esc to Exit chat", userLang);
+        await userStates.set(sender, { ...state, step: "ONBOARDING_ADDRESS" });
+        return;
+      }
+
+      if (state.step === "ONBOARDING_ADDRESS" && messageType === "text") {
+        state.address = text!;
+        await this.sendTranslatedText(sender, "Please enter your PINCODE\n\nPlease enter esc to Exit chat", userLang);
+        await userStates.set(sender, { ...state, step: "ONBOARDING_PINCODE" });
+        return;
+      }
+
+      if (state.step === "ONBOARDING_PINCODE" && messageType === "text") {
+        state.pincode = text!;
+        
+        // Update CRM
+        if (state.contactId && this.crmProvider.updateContact) {
+          await this.crmProvider.updateContact(state.contactId, state.email, state.address, state.pincode);
+        }
+
+        await this.sendTranslatedText(sender, "customer registered successfully!📥\n\nPlease enter esc to Exit chat", userLang);
+        
+        // Show Brands list
+        await this.sendBrandsList(sender, userLang);
+        await userStates.set(sender, { ...state, step: "WAITING_FOR_BRAND" });
         return;
       }
 
@@ -565,6 +689,68 @@ export class ConversationService {
       { id: "ENQUIRY", title: "Enquiry" },
     ];
     await this.sendTranslatedInteractiveButtons(sender, text, buttons, lang);
+  }
+
+  private async sendBrandsList(sender: string, lang: string) {
+    const rows = [
+      { id: "BRAND_Hindware", title: "Hindware" },
+      { id: "BRAND_Benelave", title: "Benelave" },
+      { id: "BRAND_Queo", title: "Queo" },
+      { id: "BRAND_Alchymi", title: "Alchymi" },
+      { id: "BRAND_Amore", title: "Amore" },
+      { id: "BRAND_H Vitreous", title: "H Vitreous" },
+      { id: "GO_PREVIOUS", title: "Previous Menu" },
+      { id: "GO_MAIN", title: "Main Menu" }
+    ];
+
+    await this.sendTranslatedInteractiveList(
+      sender,
+      "Please help us to identify the Product Brand\n\nPlease enter esc to Exit chat",
+      "Please Select",
+      [{ title: "Brands", rows }],
+      lang,
+    );
+  }
+
+  private async sendTriageCategoryList(sender: string, lang: string) {
+    const rows = [
+      { id: "TCAT_Faucets", title: "Faucets" },
+      { id: "TCAT_Sanitaryware", title: "Sanitaryware" },
+      { id: "TCAT_APD", title: "APD" },
+      { id: "TCAT_Wellness", title: "Wellness" },
+      { id: "TCAT_Tiles", title: "Tiles" },
+      { id: "TCAT_Lifestyle", title: "Lifestyle" },
+      { id: "GO_PREVIOUS", title: "Previous Menu" },
+      { id: "GO_MAIN", title: "Main Menu" }
+    ];
+
+    await this.sendTranslatedInteractiveList(
+      sender,
+      "Please help us to identify the Product Category\n\nPlease enter esc to Exit chat",
+      "Please Select",
+      [{ title: "Categories", rows }],
+      lang,
+    );
+  }
+
+  private async sendIssueList(sender: string, lang: string) {
+    const rows = [
+      { id: "ISSUE_Leakage", title: "Leakage Issue" },
+      { id: "ISSUE_NonFunctioning", title: "Non Functioning" },
+      { id: "ISSUE_Flushing", title: "Flushing Issue" },
+      { id: "ISSUE_LowPressure", title: "Low Water Pressure" },
+      { id: "ISSUE_Others", title: "Others" },
+      { id: "GO_PREVIOUS", title: "Previous Menu" },
+      { id: "GO_MAIN", title: "Main Menu" }
+    ];
+
+    await this.sendTranslatedInteractiveList(
+      sender,
+      "Please help us to identify the Issue in your product",
+      "Please Select",
+      [{ title: "Issues", rows }],
+      lang,
+    );
   }
 
   private async sendCategoriesList(sender: string, lang: string) {
