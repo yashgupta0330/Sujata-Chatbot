@@ -73,9 +73,15 @@ export class ConversationService {
   // --- Translation Helpers ---
   private async sendTranslatedText(sender: string, text: string, lang: string) {
     const translated = await this.languageService.translate(text, lang, "text");
-    await this.logMessageToDb(sender, "bot", text);
-    await this.logToCRM(sender, "bot", text);
-    return this.whatsappService.sendTextMessage(sender, translated);
+    const [sendResult] = await Promise.allSettled([
+      this.whatsappService.sendTextMessage(sender, translated),
+      this.logMessageToDb(sender, "bot", text),
+      this.logToCRM(sender, "bot", text)
+    ]);
+    if (sendResult.status === 'fulfilled') {
+      return sendResult.value;
+    }
+    throw sendResult.reason;
   }
 
   private async sendTranslatedInteractiveButtons(
@@ -95,13 +101,19 @@ export class ConversationService {
         title: await this.languageService.translate(b.title, lang, "button"),
       })),
     );
-    await this.logMessageToDb(sender, "bot", text);
-    await this.logToCRM(sender, "bot", text);
-    return this.whatsappService.sendInteractiveButtons(
-      sender,
-      translatedText,
-      translatedButtons,
-    );
+    const [sendResult] = await Promise.allSettled([
+      this.whatsappService.sendInteractiveButtons(
+        sender,
+        translatedText,
+        translatedButtons,
+      ),
+      this.logMessageToDb(sender, "bot", text),
+      this.logToCRM(sender, "bot", text)
+    ]);
+    if (sendResult.status === 'fulfilled') {
+      return sendResult.value;
+    }
+    throw sendResult.reason;
   }
 
   private async sendTranslatedInteractiveList(
@@ -152,14 +164,21 @@ export class ConversationService {
       })),
     );
 
-    await this.logMessageToDb(sender, "bot", bodyText);
-    await this.logToCRM(sender, "bot", bodyText);
-    return this.whatsappService.sendInteractiveList(
-      sender,
-      translatedBody,
-      translatedButtonText,
-      translatedSections,
-    );
+    const [sendResult] = await Promise.allSettled([
+      this.whatsappService.sendInteractiveList(
+        sender,
+        translatedBody,
+        translatedButtonText,
+        translatedSections,
+      ),
+      this.logMessageToDb(sender, "bot", bodyText),
+      this.logToCRM(sender, "bot", bodyText)
+    ]);
+
+    if (sendResult.status === 'fulfilled') {
+      return sendResult.value;
+    }
+    throw sendResult.reason;
   }
 
   public async sendSessionTimeoutMessage(sender: string, contactId?: string) {

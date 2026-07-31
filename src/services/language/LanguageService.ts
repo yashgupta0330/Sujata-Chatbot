@@ -62,6 +62,12 @@ export class LanguageService {
     }
 
     try {
+      const cacheKey = `trans:${language}:${Buffer.from(text).toString('base64').substring(0, 50)}:${context || 'none'}`;
+      const cached = await redis.get<string>(cacheKey);
+      if (cached) {
+        return cached;
+      }
+
       logger.info(`[AI Translation] Translating to ${language}`, { text, context });
 
       // Dynamically import to support Next.js / Node.js environments
@@ -78,6 +84,9 @@ export class LanguageService {
         translated = translated.substring(0, 24);
       }
       
+      await redis.set(cacheKey, translated);
+      // Cache for 30 days (optional, here we just let it persist or rely on Redis LRU)
+
       return translated;
     } catch (error) {
       logger.error('Translation error', error);
