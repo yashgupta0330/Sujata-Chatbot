@@ -543,8 +543,13 @@ export class ConversationService {
     const rows = [
       { id: "LANG_en", title: "🇬🇧 English" },
       { id: "LANG_hi", title: "🇮🇳 हिन्दी" },
-      { id: "LANG_gu", title: "🇮🇳 ગુજરાતી" },
+      { id: "LANG_ta", title: "🇮🇳 தமிழ்" },
+      { id: "LANG_te", title: "🇮🇳 తెలుగు" },
+      { id: "LANG_ml", title: "🇮🇳 മലയാളം" },
+      { id: "LANG_kn", title: "🇮🇳 ಕನ್ನಡ" },
+      { id: "LANG_bn", title: "🇮🇳 বাংলা" },
       { id: "LANG_mr", title: "🇮🇳 मराठी" },
+      { id: "LANG_gu", title: "🇮🇳 ગુજરાતી" },
     ];
 
     await this.whatsappService.sendInteractiveList(sender, text, buttonText, [

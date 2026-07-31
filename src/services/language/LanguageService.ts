@@ -2,7 +2,7 @@ import { logger } from '../../utils/logger';
 import { redis } from '../../lib/redis';
 
 export class LanguageService {
-  private supportedLanguages = ['en', 'hi', 'gu', 'mr'];
+  private supportedLanguages = ['en', 'hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'gu'];
 
   public getSupportedLanguages(): string[] {
     return this.supportedLanguages;
