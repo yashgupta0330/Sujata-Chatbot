@@ -5,9 +5,6 @@ import { logger } from "../../utils/logger";
 import { prisma } from "../../lib/prisma";
 import { findOrCreateUser } from "../user.service";
 
-import fs from "fs";
-import path from "path";
-import os from "os";
 
 // State Interfaces
 interface UserState {
@@ -20,61 +17,34 @@ interface UserState {
   timeoutSent?: boolean;
 }
 
-// File-based state store in temp dir to prevent Next.js Fast Refresh loops
-const STATE_FILE = path.join(os.tmpdir(), "whatsapp_poc_userStates.json");
-
-const globalForStates = global as unknown as { userStates?: Record<string, UserState> };
-
-function loadStates(): Record<string, UserState> {
-  if (globalForStates.userStates) {
-    return globalForStates.userStates;
-  }
-  let states: Record<string, UserState> = {};
-  try {
-    if (fs.existsSync(STATE_FILE)) {
-      const data = fs.readFileSync(STATE_FILE, "utf-8");
-      if (data.trim()) {
-        states = JSON.parse(data);
-      }
-    }
-  } catch (error) {
-    logger.error("Error reading state file", error);
-  }
-  globalForStates.userStates = states;
-  return states;
-}
-
-function saveStates(states: Record<string, UserState>) {
-  globalForStates.userStates = states;
-  try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(states, null, 2));
-  } catch (error) {
-    logger.error("Error writing state file", error);
-  }
-}
+import { redis } from "../../lib/redis";
+import { qstash } from "../../lib/qstash";
 
 export const userStates = {
-  get: (sender: string): UserState | undefined => {
-    const states = loadStates();
-    return states[sender];
-  },
-  set: (sender: string, state: UserState) => {
-    const states = loadStates();
-    const existing = states[sender] || {};
-
-    if (!state.contactId && existing.contactId) {
-      state.contactId = existing.contactId;
+  get: async (sender: string): Promise<UserState | undefined> => {
+    try {
+      const state = await redis.get<UserState>(`state:${sender}`);
+      return state || undefined;
+    } catch (e) {
+      logger.error("Redis error in userStates.get", e);
+      return undefined;
     }
-    state.lastInteraction = state.lastInteraction ?? Date.now();
-    state.timeoutSent = state.timeoutSent ?? false;
-
-    states[sender] = state;
-    saveStates(states);
+  },
+  set: async (sender: string, state: UserState) => {
+    try {
+      const existing = await await userStates.get(sender) || {};
+      if (!state.contactId && (existing as Partial<UserState>).contactId) {
+        state.contactId = (existing as Partial<UserState>).contactId;
+      }
+      state.lastInteraction = state.lastInteraction ?? Date.now();
+      state.timeoutSent = state.timeoutSent ?? false;
+      await redis.set(`state:${sender}`, state);
+    } catch (e) {
+      logger.error("Redis error in userStates.set", e);
+    }
   },
 };
 
-// Active timeouts for pushing 120s messages
-const activeTimeouts: Record<string, NodeJS.Timeout> = {};
 
 export interface IncomingData {
   senderPhoneNumber: string;
@@ -187,8 +157,8 @@ export class ConversationService {
     );
   }
 
-  private async sendSessionTimeoutMessage(sender: string, contactId?: string) {
-    userStates.set(sender, { step: "IDLE", contactId, timeoutSent: true });
+  public async sendSessionTimeoutMessage(sender: string, contactId?: string) {
+    await userStates.set(sender, { step: "IDLE", contactId, timeoutSent: true });
     const timeoutMsg =
       "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
     await this.logMessageToDb(sender, "bot", timeoutMsg);
@@ -196,34 +166,22 @@ export class ConversationService {
     await this.whatsappService.sendTextMessage(sender, timeoutMsg);
   }
 
-  private scheduleSessionTimeout(
+  private async scheduleSessionTimeout(
     sender: string,
     expectedLastInteraction: number,
   ) {
-    const SESSION_TIMEOUT_MS = 120000;
-
-    if (activeTimeouts[sender]) {
-      clearTimeout(activeTimeouts[sender]);
-      delete activeTimeouts[sender];
+    try {
+      await qstash.publishJSON({
+        url: `${process.env.NEXT_PUBLIC_BASE_URL}/api/queue/timeout`,
+        body: {
+          sender,
+          expectedLastInteraction
+        },
+        delay: "120s"
+      });
+    } catch (e) {
+      logger.error("Error scheduling session timeout with QStash", e);
     }
-
-    activeTimeouts[sender] = setTimeout(async () => {
-      try {
-        const currentState = userStates.get(sender);
-
-        if (
-          currentState?.lastInteraction === expectedLastInteraction &&
-          !currentState.timeoutSent &&
-          Date.now() - currentState.lastInteraction >= SESSION_TIMEOUT_MS - 2000
-        ) {
-          await this.sendSessionTimeoutMessage(sender, currentState.contactId);
-        }
-      } catch (e) {
-        logger.error("Error in active session timeout", e);
-      } finally {
-        delete activeTimeouts[sender];
-      }
-    }, SESSION_TIMEOUT_MS);
   }
   // ---------------------------
 
@@ -239,8 +197,8 @@ export class ConversationService {
     let userContent =
       text || listReplyTitle || buttonReplyId || messageType || "Unknown";
 
-    const currentLang = this.languageService.hasLanguage(sender)
-      ? this.languageService.getLanguage(sender)
+    const currentLang = await this.languageService.hasLanguage(sender)
+      ? await this.languageService.getLanguage(sender)
       : "en";
 
     // Translate user text or list title back to English for DB logging
@@ -261,7 +219,7 @@ export class ConversationService {
       logger.error("Failed to save user message to CRM", crmError);
     }
 
-    let state = userStates.get(sender) || { step: "IDLE" };
+    let state = await userStates.get(sender) || { step: "IDLE" };
     logger.info(`Handling message from ${sender}`, { state, messageType });
 
     const now = Date.now();
@@ -276,7 +234,7 @@ export class ConversationService {
         contactId: state.contactId,
         lastInteraction: now,
       };
-      userStates.set(sender, state);
+      await userStates.set(sender, state);
 
       const incomingText = text?.toLowerCase().trim();
       if (incomingText !== "hi" && incomingText !== "hello") {
@@ -284,7 +242,7 @@ export class ConversationService {
           "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
         await this.logMessageToDb(sender, "bot", timeoutMsg);
         await this.logToCRM(sender, "bot", timeoutMsg);
-        userStates.set(sender, {
+        await userStates.set(sender, {
           step: "IDLE",
           contactId: state.contactId,
           lastInteraction: now,
@@ -294,32 +252,32 @@ export class ConversationService {
       }
     }
 
-    userStates.set(sender, {
+    await userStates.set(sender, {
       ...state,
       lastInteraction: now,
       timeoutSent: false,
     });
-    state = userStates.get(sender) || { step: "IDLE" };
+    state = await userStates.get(sender) || { step: "IDLE" };
     this.scheduleSessionTimeout(sender, state.lastInteraction!);
 
     try {
       // Handle Language Selection Reply
       if (messageType === "interactive" && listReplyId?.startsWith("LANG_")) {
         const selectedLang = listReplyId.replace("LANG_", "");
-        this.languageService.saveLanguage(sender, selectedLang);
+        await this.languageService.saveLanguage(sender, selectedLang);
 
         const contact = await this.crmProvider.searchContactByPhone(sender);
         if (contact) {
           state.contactId = contact.id;
           await this.sendMainMenu(sender, contact.firstName, selectedLang);
-          userStates.set(sender, { ...state, step: "MAIN_MENU" });
+          await userStates.set(sender, { ...state, step: "MAIN_MENU" });
         } else {
           await this.sendTranslatedText(
             sender,
             "Hello! We couldn't find your number in our system. Please reply with your First Name to register.",
             selectedLang,
           );
-          userStates.set(sender, { step: "ONBOARDING_NAME" });
+          await userStates.set(sender, { step: "ONBOARDING_NAME" });
         }
         return;
       }
@@ -331,28 +289,28 @@ export class ConversationService {
           text?.toLowerCase() === "change language" ||
           text?.toLowerCase() === "l")
       ) {
-        this.languageService.changeLanguage(sender);
+        await this.languageService.changeLanguage(sender);
       }
 
       // Intercept if no language selected
-      if (!this.languageService.hasLanguage(sender)) {
+      if (!await this.languageService.hasLanguage(sender)) {
         await this.sendLanguageSelector(sender, senderName);
         return;
       }
 
-      const userLang = this.languageService.getLanguage(sender);
+      const userLang = await this.languageService.getLanguage(sender);
 
       // 1. Global Interruption: Go Back
       if (messageType === "text" && text === "0") {
         state = { step: "IDLE" };
-        userStates.set(sender, state);
+        await userStates.set(sender, state);
       }
 
       // 2. Stateless Interactive Routing (Bypass IDLE check if button clicked)
       if (messageType === "interactive") {
         if (buttonReplyId === "SERVICE_REQUEST") {
           await this.sendProductsList(sender, "", userLang);
-          userStates.set(sender, {
+          await userStates.set(sender, {
             ...state,
             step: "WAITING_FOR_PRODUCT",
             category: "HubSpot",
@@ -366,7 +324,7 @@ export class ConversationService {
             "Please enter your Ticket Number to check its status:",
             userLang,
           );
-          userStates.set(sender, {
+          await userStates.set(sender, {
             ...state,
             step: "WAITING_FOR_TICKET_NUMBER",
           });
@@ -375,7 +333,7 @@ export class ConversationService {
 
         if (buttonReplyId === "ENQUIRY") {
           await this.sendProductsList(sender, "HubSpot", userLang);
-          userStates.set(sender, {
+          await userStates.set(sender, {
             ...state,
             step: "WAITING_FOR_ENQUIRY_PRODUCT",
             category: "HubSpot",
@@ -392,7 +350,7 @@ export class ConversationService {
             userLang,
           );
           await this.sendProductsList(sender, categoryId, userLang);
-          userStates.set(sender, { ...state, step: "WAITING_FOR_PRODUCT" });
+          await userStates.set(sender, { ...state, step: "WAITING_FOR_PRODUCT" });
           return;
         }
 
@@ -411,12 +369,12 @@ export class ConversationService {
             pText += `Type 0 to go back to the main menu.`;
 
             await this.sendTranslatedText(sender, pText, userLang);
-            userStates.set(sender, { ...state, step: "IDLE" });
+            await userStates.set(sender, { ...state, step: "IDLE" });
             return;
           } else {
             const dText = `Please describe the issue you are facing with your ${listReplyTitle || "Product"} in detail.`;
             await this.sendTranslatedText(sender, dText, userLang);
-            userStates.set(sender, {
+            await userStates.set(sender, {
               ...state,
               step: "WAITING_FOR_DESCRIPTION",
             });
@@ -436,14 +394,14 @@ export class ConversationService {
               "Hello! We couldn't find your number in our system. Please reply with your First Name to register.",
               userLang,
             );
-            userStates.set(sender, { step: "ONBOARDING_NAME" });
+            await userStates.set(sender, { step: "ONBOARDING_NAME" });
             return;
           }
         } else {
           state.contactId = contact.id;
           if (state.step === "IDLE") {
             await this.sendMainMenu(sender, contact.firstName, userLang);
-            userStates.set(sender, { ...state, step: "MAIN_MENU" });
+            await userStates.set(sender, { ...state, step: "MAIN_MENU" });
             return;
           }
         }
@@ -461,7 +419,7 @@ export class ConversationService {
         );
 
         await this.sendMainMenu(sender, newContact.firstName, userLang);
-        userStates.set(sender, { ...state, step: "MAIN_MENU" });
+        await userStates.set(sender, { ...state, step: "MAIN_MENU" });
         return;
       }
 
@@ -483,14 +441,14 @@ export class ConversationService {
 
           const replyText = `✅ Your service request has been created successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will contact you shortly.`;
           await this.sendTranslatedText(sender, replyText, userLang);
-          userStates.set(sender, { step: "IDLE", contactId: state.contactId });
+          await userStates.set(sender, { step: "IDLE", contactId: state.contactId });
         } catch (error) {
           await this.sendTranslatedText(
             sender,
             "Sorry, our system is temporarily unavailable. Please try again later.",
             userLang,
           );
-          userStates.set(sender, { step: "IDLE", contactId: state.contactId });
+          await userStates.set(sender, { step: "IDLE", contactId: state.contactId });
         }
         return;
       }
@@ -537,14 +495,14 @@ export class ConversationService {
 
           const replyText = `✅ Your enquiry has been received successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will review it and contact you shortly.`;
           await this.sendTranslatedText(sender, replyText, userLang);
-          userStates.set(sender, { step: "IDLE", contactId: state.contactId });
+          await userStates.set(sender, { step: "IDLE", contactId: state.contactId });
         } catch (error) {
           await this.sendTranslatedText(
             sender,
             "Sorry, our system is temporarily unavailable. Please try again later.",
             userLang,
           );
-          userStates.set(sender, { step: "IDLE", contactId: state.contactId });
+          await userStates.set(sender, { step: "IDLE", contactId: state.contactId });
         }
         return;
       }
@@ -552,7 +510,7 @@ export class ConversationService {
       // Fallback
       if (state.contactId) {
         await this.sendMainMenu(sender, senderName, userLang);
-        userStates.set(sender, { ...state, step: "MAIN_MENU" });
+        await userStates.set(sender, { ...state, step: "MAIN_MENU" });
       } else {
         await this.sendTranslatedText(
           sender,
@@ -562,8 +520,8 @@ export class ConversationService {
       }
     } catch (error) {
       logger.error("Error in handleIncomingMessage", error);
-      const userLang = this.languageService.hasLanguage(sender)
-        ? this.languageService.getLanguage(sender)
+      const userLang = await this.languageService.hasLanguage(sender)
+        ? await this.languageService.getLanguage(sender)
         : "en";
       await this.sendTranslatedText(
         sender,
@@ -653,7 +611,7 @@ export class ConversationService {
   private async logToCRM(sender: string, role: "user" | "bot", text: string) {
     if (!this.crmProvider.logMessage) return;
     try {
-      let contactId = userStates.get(sender)?.contactId;
+      let contactId = (await userStates.get(sender))?.contactId;
       if (!contactId) {
         const contact = await this.crmProvider.searchContactByPhone(sender);
         if (contact) contactId = contact.id;
@@ -707,69 +665,5 @@ export class ConversationService {
     }
   }
 
-  public async checkTimeouts() {
-    console.log("[CRON] checkTimeouts started. Reading states from disk...");
-    const states = loadStates();
-    const now = Date.now();
-    const SESSION_TIMEOUT_MS = 120000;
-
-    console.log(`[CRON] Total users in state: ${Object.keys(states).length}`);
-
-    for (const sender in states) {
-      const state = states[sender];
-      console.log(
-        `[CRON] Checking user ${sender} | Step: ${state.step} | lastInteraction: ${state.lastInteraction}`,
-      );
-
-      if (!state.lastInteraction) {
-        console.log(
-          `[CRON] User ${sender} has no lastInteraction timestamp. Skipping.`,
-        );
-        continue;
-      }
-
-      const diff = now - state.lastInteraction;
-      console.log(`[CRON] User ${sender} diff: ${diff}ms (needs >= 120000ms)`);
-
-      if (state.timeoutSent) {
-        console.log(
-          `[CRON] User ${sender} already received timeout message. Skipping.`,
-        );
-        continue;
-      }
-
-      if (diff >= SESSION_TIMEOUT_MS - 2000) {
-        // If they are already IDLE, they might be waiting at Language Selector.
-        // Or they might have been reset.
-        if (state.step === "IDLE") {
-          console.log(
-            `[CRON] User ${sender} is already IDLE but timed out. Sending timeout message anyway so they know to type Hi.`,
-          );
-        }
-
-        console.log(`[CRON] FIRING TIMEOUT FOR ${sender}!`);
-        try {
-          userStates.set(sender, {
-            step: "IDLE",
-            contactId: state.contactId,
-            lastInteraction: now,
-            timeoutSent: true,
-          });
-          const timeoutMsg =
-            "Your session has been timed out!\n\nPlease type Hi to start the conversation 👋🏻";
-          await this.logMessageToDb(sender, "bot", timeoutMsg);
-          await this.logToCRM(sender, "bot", timeoutMsg);
-          await this.whatsappService.sendTextMessage(sender, timeoutMsg);
-          logger.info(`Processed CRON timeout for ${sender}`);
-          console.log(`[CRON] Successfully sent timeout to ${sender}`);
-        } catch (e) {
-          logger.error(`Error in CRON session timeout for ${sender}`, e);
-          console.error(`[CRON] Failed to send timeout to ${sender}`, e);
-        }
-      } else {
-        console.log(`[CRON] User ${sender} has not timed out yet.`);
-      }
-    }
-    console.log("[CRON] checkTimeouts finished.");
-  }
+  
 }
