@@ -326,13 +326,16 @@ export class ConversationService {
         return;
       }
 
-      // Check for "Language" or "Change Language" command
-      if (
-        messageType === "text" &&
-        (text?.toLowerCase() === "language" ||
-          text?.toLowerCase() === "change language" ||
-          text?.toLowerCase() === "l")
-      ) {
+      // Check for greeting or language command
+      const incomingTextLower = text?.toLowerCase().trim();
+      const isGreeting = incomingTextLower === "hi" || incomingTextLower === "hello";
+      const isLanguageCommand = incomingTextLower === "language" || incomingTextLower === "change language" || incomingTextLower === "l";
+
+      if (messageType === "text" && (isGreeting || isLanguageCommand)) {
+        if (isGreeting) {
+          state = { step: "IDLE", contactId: state.contactId };
+          await userStates.set(sender, state);
+        }
         await this.languageService.changeLanguage(sender);
       }
 
