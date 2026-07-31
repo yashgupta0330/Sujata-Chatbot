@@ -373,7 +373,7 @@ export class ConversationService {
             );
             await this.sendTranslatedText(
               sender,
-              "Please enter your valid Email\n\nPlease enter esc to Exit chat",
+              "Please enter your valid Email",
               userLang,
             );
             await userStates.set(sender, {
@@ -549,14 +549,14 @@ export class ConversationService {
 
       if (state.step === "ONBOARDING_EMAIL" && messageType === "text") {
         state.email = text!;
-        await this.sendTranslatedText(sender, "Please type your Full Address\n\nPlease enter esc to Exit chat", userLang);
+        await this.sendTranslatedText(sender, "Please type your Full Address", userLang);
         await userStates.set(sender, { ...state, step: "ONBOARDING_ADDRESS" });
         return;
       }
 
       if (state.step === "ONBOARDING_ADDRESS" && messageType === "text") {
         state.address = text!;
-        await this.sendTranslatedText(sender, "Please enter your PINCODE\n\nPlease enter esc to Exit chat", userLang);
+        await this.sendTranslatedText(sender, "Please enter your PINCODE", userLang);
         await userStates.set(sender, { ...state, step: "ONBOARDING_PINCODE" });
         return;
       }
@@ -569,7 +569,7 @@ export class ConversationService {
           await this.crmProvider.updateContact(state.contactId, state.email, state.address, state.pincode);
         }
 
-        await this.sendTranslatedText(sender, "customer registered successfully!📥\n\nPlease enter esc to Exit chat", userLang);
+        await this.sendTranslatedText(sender, "customer registered successfully!📥", userLang);
         
         // Show Brands list
         await this.sendBrandsList(sender, userLang);
@@ -735,7 +735,7 @@ export class ConversationService {
 
     await this.sendTranslatedInteractiveList(
       sender,
-      "Please help us to identify the Product Brand\n\nPlease enter esc to Exit chat",
+      "Please help us to identify the Product Brand",
       "Please Select",
       [{ title: "Brands", rows }],
       lang,
@@ -756,7 +756,7 @@ export class ConversationService {
 
     await this.sendTranslatedInteractiveList(
       sender,
-      "Please help us to identify the Product Category\n\nPlease enter esc to Exit chat",
+      "Please help us to identify the Product Category",
       "Please Select",
       [{ title: "Categories", rows }],
       lang,
