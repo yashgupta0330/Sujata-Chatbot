@@ -218,30 +218,46 @@ export class ConversationService {
     const listReplyTitle = incomingData.listReplyTitle;
     const messageType = incomingData.messageType;
 
-    let userContent =
+    const userContent =
       text || listReplyTitle || buttonReplyId || messageType || "Unknown";
 
     const currentLang = await this.languageService.hasLanguage(sender)
       ? await this.languageService.getLanguage(sender)
       : "en";
 
-    // Translate user text or list title back to English for DB logging
-    if (currentLang !== "en" && (text || listReplyTitle)) {
-      const textToTranslate = text || listReplyTitle || "";
-      const englishContent = await this.languageService.translateToEnglish(
-        textToTranslate,
-        currentLang
-      );
-      userContent = englishContent;
-    }
-
-    await this.logMessageToDb(sender, "user", userContent, senderName);
+    // Run translation and logging concurrently so we don't delay the bot's response
+    const incomingLogPromise = (async () => {
+      let finalContent = userContent;
+      try {
+        if (currentLang !== "en" && (text || listReplyTitle)) {
+          const textToTranslate = text || listReplyTitle || "";
+          finalContent = await this.languageService.translateToEnglish(textToTranslate, currentLang);
+        }
+        await this.logMessageToDb(sender, "user", finalContent, senderName);
+        await this.logToCRM(sender, "user", finalContent);
+      } catch (err) {
+        logger.error("Failed to log incoming message", err);
+      }
+    })();
 
     try {
-      await this.logToCRM(sender, "user", userContent);
-    } catch (crmError) {
-      logger.error("Failed to save user message to CRM", crmError);
+      await this._processIncomingMessage(incomingData, currentLang);
+    } finally {
+      await incomingLogPromise;
     }
+  }
+
+  private async _processIncomingMessage(incomingData: IncomingData, currentLang: string) {
+    const sender = incomingData.senderPhoneNumber;
+    const senderName = incomingData.senderName;
+    const text = incomingData.messageText?.trim();
+    const buttonReplyId = incomingData.buttonReplyId;
+    const listReplyId = incomingData.listReplyId;
+    const listReplyTitle = incomingData.listReplyTitle;
+    const messageType = incomingData.messageType;
+
+    const userContent =
+      text || listReplyTitle || buttonReplyId || messageType || "Unknown";
 
     let state = await userStates.get(sender) || { step: "IDLE" };
     logger.info(`Handling message from ${sender}`, { state, messageType });
