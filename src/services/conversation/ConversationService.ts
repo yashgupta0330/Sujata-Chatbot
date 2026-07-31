@@ -324,6 +324,13 @@ export class ConversationService {
 
       const userLang = await this.languageService.getLanguage(sender);
 
+      // 0. Secret Reset Command for Testing
+      if (messageType === "text" && text?.toLowerCase() === "reset") {
+        await redis.del(`state:${sender}`);
+        await this.sendTranslatedText(sender, "System reset. Type 'Hi' to start over as a completely new user.", userLang);
+        return;
+      }
+
       // 1. Global Interruption: Go Back / Exit
       if (messageType === "text" && (text === "0" || (text && text.toLowerCase() === "esc"))) {
         state = { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode };
