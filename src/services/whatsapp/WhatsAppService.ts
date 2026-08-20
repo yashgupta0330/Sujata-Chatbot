@@ -31,7 +31,8 @@ export class WhatsAppService {
 
       if (!response.ok) {
         logger.error(`Failed to send WhatsApp message. Status: ${response.status}`, responseData);
-        throw new Error(`Graph API error: ${response.statusText}`);
+        const errorMessage = responseData?.error?.message || response.statusText;
+        throw new Error(`Graph API error: ${errorMessage}`);
       }
 
       logger.info(`Successfully sent WhatsApp message to ${payload.to}`);
@@ -110,7 +111,7 @@ export class WhatsAppService {
   }
 
   async sendTemplateMessage(to: string, templateName: string, languageCode: string = 'en', components: any[] = []) {
-    const payload = {
+    const payload: any = {
       messaging_product: 'whatsapp',
       to: to,
       type: 'template',
@@ -119,9 +120,13 @@ export class WhatsAppService {
         language: {
           code: languageCode,
         },
-        components: components,
       },
     };
+    
+    if (components && components.length > 0) {
+      payload.template.components = components;
+    }
+    
     return this.sendMessage(payload);
   }
 }
