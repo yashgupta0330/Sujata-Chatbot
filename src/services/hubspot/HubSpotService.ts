@@ -127,9 +127,10 @@ export class HubSpotService implements ICRMProvider {
     };
   }
 
-  async updateContact(contactId: string, email?: string, address?: string, pincode?: string): Promise<void> {
+  async updateContact(contactId: string, firstName?: string, email?: string, address?: string, pincode?: string): Promise<void> {
     const payload = {
       properties: {
+        firstname: firstName || undefined,
         email: email || undefined,
         address: address || undefined,
         zip: pincode || undefined

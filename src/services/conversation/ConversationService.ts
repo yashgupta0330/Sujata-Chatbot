@@ -10,6 +10,7 @@ import { findOrCreateUser } from "../user.service";
 interface UserState {
   step: string;
   contactId?: string;
+  firstName?: string;
   email?: string;
   address?: string;
   pincode?: string;
@@ -317,10 +318,32 @@ export class ConversationService {
 
         state.contactId = currentContactId;
         if (contact) {
+          state.firstName = contact.firstName || firstName;
           state.email = contact.email;
           state.address = contact.address;
           state.pincode = contact.pincode;
+        } else {
+          state.firstName = firstName;
         }
+
+        if (!state.email || !state.address || !state.pincode) {
+          await this.sendTranslatedText(
+            sender,
+            "Dear Customer,\nI am your Customer care agent 👨💻 and it seems you are contacting me for the first time.\nI will help you, but I require a few details",
+            selectedLang,
+          );
+          await this.sendTranslatedText(
+            sender,
+            "Please enter your Name",
+            selectedLang,
+          );
+          await userStates.set(sender, {
+            ...state,
+            step: "ONBOARDING_NAME",
+          });
+          return;
+        }
+
         await this.sendMainMenu(sender, firstName, selectedLang);
         await userStates.set(sender, { ...state, step: "MAIN_MENU" });
         return;
@@ -356,7 +379,7 @@ export class ConversationService {
 
       // 1. Global Interruption: Go Back / Exit
       if (messageType === "text" && (text === "0" || (text && text.toLowerCase() === "esc"))) {
-        state = { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode };
+        state = { step: "IDLE", contactId: state.contactId, firstName: state.firstName, email: state.email, address: state.address, pincode: state.pincode };
         await userStates.set(sender, state);
         if (text && text.toLowerCase() === "esc") {
           await this.sendTranslatedText(sender, "Chat exited. Type anything to start again.", userLang);
@@ -473,14 +496,14 @@ export class ConversationService {
 
             const replyText = `✅ Your service request has been created successfully.\n\nTicket Number: #${ticket.id}\n\nOur support team will contact you shortly.`;
             await this.sendTranslatedText(sender, replyText, userLang);
-            await userStates.set(sender, { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode });
+            await userStates.set(sender, { step: "IDLE", contactId: state.contactId, firstName: state.firstName, email: state.email, address: state.address, pincode: state.pincode });
           } catch (error) {
             await this.sendTranslatedText(
               sender,
               "Sorry, our system is temporarily unavailable. Please try again later.",
               userLang,
             );
-            await userStates.set(sender, { step: "IDLE", contactId: state.contactId, email: state.email, address: state.address, pincode: state.pincode });
+            await userStates.set(sender, { step: "IDLE", contactId: state.contactId, firstName: state.firstName, email: state.email, address: state.address, pincode: state.pincode });
           }
           return;
         }
@@ -537,11 +560,30 @@ export class ConversationService {
         }
 
         state.contactId = contact.id;
+        state.firstName = contact.firstName;
         state.email = contact.email;
         state.address = contact.address;
         state.pincode = contact.pincode;
         
         if (state.step === "IDLE") {
+          if (!state.email || !state.address || !state.pincode) {
+            await this.sendTranslatedText(
+              sender,
+              "Dear Customer,\nI am your Customer care agent 👨💻 and it seems you are contacting me for the first time.\nI will help you, but I require a few details",
+              userLang,
+            );
+            await this.sendTranslatedText(
+              sender,
+              "Please enter your Name",
+              userLang,
+            );
+            await userStates.set(sender, {
+              ...state,
+              step: "ONBOARDING_NAME",
+            });
+            return;
+          }
+
           await this.sendMainMenu(sender, firstName, userLang);
           await userStates.set(sender, { ...state, step: "MAIN_MENU" });
           return;
@@ -549,6 +591,13 @@ export class ConversationService {
       }
 
       // 4. State Machine processing (Text inputs)
+
+      if (state.step === "ONBOARDING_NAME" && messageType === "text") {
+        state.firstName = text!;
+        await this.sendTranslatedText(sender, "Please enter your valid Email", userLang);
+        await userStates.set(sender, { ...state, step: "ONBOARDING_EMAIL" });
+        return;
+      }
 
       if (state.step === "ONBOARDING_EMAIL" && messageType === "text") {
         state.email = text!;
@@ -569,14 +618,15 @@ export class ConversationService {
         
         // Update CRM
         if (state.contactId && this.crmProvider.updateContact) {
-          await this.crmProvider.updateContact(state.contactId, state.email, state.address, state.pincode);
+          await this.crmProvider.updateContact(state.contactId, state.firstName, state.email, state.address, state.pincode);
         }
 
         await this.sendTranslatedText(sender, "customer registered successfully!📥", userLang);
         
-        // Show Brands list
-        await this.sendBrandsList(sender, userLang);
-        await userStates.set(sender, { ...state, step: "WAITING_FOR_BRAND" });
+        // Show Main Menu
+        const nameToUse = state.firstName || senderName || "Customer";
+        await this.sendMainMenu(sender, nameToUse, userLang);
+        await userStates.set(sender, { ...state, step: "MAIN_MENU" });
         return;
       }
 

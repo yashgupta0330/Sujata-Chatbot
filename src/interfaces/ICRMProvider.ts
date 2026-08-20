@@ -20,7 +20,7 @@ export interface ICRMProvider {
   /**
    * Update an existing contact
    */
-  updateContact?(contactId: string, email?: string, address?: string, pincode?: string): Promise<void>;
+  updateContact?(contactId: string, firstName?: string, email?: string, address?: string, pincode?: string): Promise<void>;
 
   /**
    * Get a list of top-level service categories
