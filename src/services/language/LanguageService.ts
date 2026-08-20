@@ -73,8 +73,24 @@ export class LanguageService {
       // Dynamically import to support Next.js / Node.js environments
       const translate = (await import('google-translate-api-x')).default;
       
-      const res = await translate(text, { from: 'en', to: language });
-      let translated = res.text;
+      // Manual Overrides for brand names that Google Translate fails to transliterate
+      const dictionaryOverrides: Record<string, Record<string, string>> = {
+        'hi': {
+          'Hindware': 'हिंदवेयर'
+        },
+        'bn': {
+          'Hindware': 'হিন্ডওয়্যার'
+        }
+      };
+
+      let translated = text;
+      
+      if (dictionaryOverrides[language] && dictionaryOverrides[language][text]) {
+        translated = dictionaryOverrides[language][text];
+      } else {
+        const res = await translate(text, { from: 'en', to: language });
+        translated = res.text;
+      }
 
       // WhatsApp Character Limit Safety Checks
       if (context === 'button' && translated.length > 20) {

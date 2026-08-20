@@ -150,13 +150,13 @@ export class HubSpotService implements ICRMProvider {
     return [];
   }
 
-  async getProducts(category: string): Promise<Product[]> {
+  async getProducts(_category: string): Promise<Product[]> {
     try {
       logger.info(`Fetching products from HubSpot API`);
       const data = await this.fetchApi('/crm/v3/objects/products?properties=name,description,price');
       
       if (data && data.results) {
-        return data.results.map((p: any) => ({
+        return data.results.map((p: { id: string; properties: Record<string, string> }) => ({
           id: p.id,
           name: p.properties.name || `Product ${p.id}`,
           category: 'HubSpot',
@@ -245,8 +245,8 @@ export class HubSpotService implements ICRMProvider {
       try {
         const data = await this.fetchApi('/crm/v3/pipelines/tickets');
         if (data && data.results) {
-          data.results.forEach((pipeline: any) => {
-            pipeline.stages.forEach((stage: any) => {
+          data.results.forEach((pipeline: { stages: { id: string; label: string }[] }) => {
+            pipeline.stages.forEach((stage: { id: string; label: string }) => {
               this.ticketPipelineStages![stage.id] = stage.label;
             });
           });

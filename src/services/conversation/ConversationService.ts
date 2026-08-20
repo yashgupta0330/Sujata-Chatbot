@@ -10,6 +10,7 @@ import { findOrCreateUser } from "../user.service";
 interface UserState {
   step: string;
   contactId?: string;
+  targetPhoneNumber?: string;
   firstName?: string;
   email?: string;
   address?: string;
@@ -208,6 +209,55 @@ export class ConversationService {
       logger.error("Error scheduling session timeout with QStash", e);
     }
   }
+
+  private async _triggerCRMLookupAndOnboarding(
+    sender: string,
+    senderName: string,
+    targetPhone: string,
+    state: UserState,
+    lang: string
+  ) {
+    let contact = await this.crmProvider.searchContactByPhone(targetPhone);
+    let currentContactId = contact?.id;
+    const firstName = contact?.firstName || senderName || "Customer";
+    
+    if (!contact) {
+        contact = await this.crmProvider.createContact(firstName, targetPhone);
+        currentContactId = contact.id;
+    }
+
+    state.contactId = currentContactId;
+    if (contact) {
+      state.firstName = contact.firstName || firstName;
+      state.email = contact.email;
+      state.address = contact.address;
+      state.pincode = contact.pincode;
+    } else {
+      state.firstName = firstName;
+    }
+
+    if (!state.email || !state.address || !state.pincode) {
+      await this.sendTranslatedText(
+        sender,
+        "Dear Customer,\nI am your Customer care agent 👨💻 and it seems you are contacting me for the first time.\nI will help you, but I require a few details",
+        lang,
+      );
+      await this.sendTranslatedText(
+        sender,
+        "Please enter your Name",
+        lang,
+      );
+      await userStates.set(sender, {
+        ...state,
+        step: "ONBOARDING_NAME",
+      });
+      return;
+    }
+
+    await this.sendMainMenu(sender, firstName, lang);
+    await userStates.set(sender, { ...state, step: "MAIN_MENU" });
+  }
+
   // ---------------------------
 
   public async handleIncomingMessage(incomingData: IncomingData) {
@@ -307,45 +357,13 @@ export class ConversationService {
         const selectedLang = listReplyId.replace("LANG_", "");
         await this.languageService.saveLanguage(sender, selectedLang);
 
-        const contact = await this.crmProvider.searchContactByPhone(sender);
-        let currentContactId = contact?.id;
-        const firstName = contact?.firstName || senderName || "Customer";
-        
-        if (!contact) {
-            const newContact = await this.crmProvider.createContact(firstName, sender);
-            currentContactId = newContact.id;
-        }
-
-        state.contactId = currentContactId;
-        if (contact) {
-          state.firstName = contact.firstName || firstName;
-          state.email = contact.email;
-          state.address = contact.address;
-          state.pincode = contact.pincode;
-        } else {
-          state.firstName = firstName;
-        }
-
-        if (!state.email || !state.address || !state.pincode) {
-          await this.sendTranslatedText(
-            sender,
-            "Dear Customer,\nI am your Customer care agent 👨💻 and it seems you are contacting me for the first time.\nI will help you, but I require a few details",
-            selectedLang,
-          );
-          await this.sendTranslatedText(
-            sender,
-            "Please enter your Name",
-            selectedLang,
-          );
-          await userStates.set(sender, {
-            ...state,
-            step: "ONBOARDING_NAME",
-          });
-          return;
-        }
-
-        await this.sendMainMenu(sender, firstName, selectedLang);
-        await userStates.set(sender, { ...state, step: "MAIN_MENU" });
+        const text = "Do you want to continue with the same number or change the number?";
+        const buttons = [
+          { id: "SAME_NUMBER", title: "Same Number" },
+          { id: "CHANGE_NUMBER", title: "Change Number" }
+        ];
+        await this.sendTranslatedInteractiveButtons(sender, text, buttons, selectedLang);
+        await userStates.set(sender, { ...state, step: "WAITING_FOR_NUMBER_PREFERENCE" });
         return;
       }
 
@@ -379,7 +397,7 @@ export class ConversationService {
 
       // 1. Global Interruption: Go Back / Exit
       if (messageType === "text" && (text === "0" || (text && text.toLowerCase() === "esc"))) {
-        state = { step: "IDLE", contactId: state.contactId, firstName: state.firstName, email: state.email, address: state.address, pincode: state.pincode };
+        state = { step: "IDLE", contactId: state.contactId, targetPhoneNumber: state.targetPhoneNumber, firstName: state.firstName, email: state.email, address: state.address, pincode: state.pincode };
         await userStates.set(sender, state);
         if (text && text.toLowerCase() === "esc") {
           await this.sendTranslatedText(sender, "Chat exited. Type anything to start again.", userLang);
@@ -389,6 +407,17 @@ export class ConversationService {
 
       // 2. Stateless Interactive Routing (Bypass IDLE check if button clicked)
       if (messageType === "interactive") {
+        if (state.step === "WAITING_FOR_NUMBER_PREFERENCE") {
+          if (buttonReplyId === "SAME_NUMBER") {
+            state.targetPhoneNumber = sender;
+            await this._triggerCRMLookupAndOnboarding(sender, senderName, sender, state, userLang);
+            return;
+          } else if (buttonReplyId === "CHANGE_NUMBER") {
+            await this.sendTranslatedText(sender, "Please enter the 10-digit mobile number", userLang);
+            await userStates.set(sender, { ...state, step: "WAITING_FOR_NEW_NUMBER" });
+            return;
+          }
+        }
         if (buttonReplyId === "SERVICE_REQUEST") {
           // Check if user has all required onboarding data
           if (!state.email || !state.address || !state.pincode) {
@@ -552,45 +581,34 @@ export class ConversationService {
 
       // 3. Initial Routing & Contact Lookup
       if (state.step === "IDLE" || !state.contactId) {
-        let contact = await this.crmProvider.searchContactByPhone(sender);
-        const firstName = contact?.firstName || senderName || "Customer";
-
-        if (!contact) {
-           contact = await this.crmProvider.createContact(firstName, sender);
-        }
-
-        state.contactId = contact.id;
-        state.firstName = contact.firstName;
-        state.email = contact.email;
-        state.address = contact.address;
-        state.pincode = contact.pincode;
-        
-        if (state.step === "IDLE") {
-          if (!state.email || !state.address || !state.pincode) {
-            await this.sendTranslatedText(
-              sender,
-              "Dear Customer,\nI am your Customer care agent 👨💻 and it seems you are contacting me for the first time.\nI will help you, but I require a few details",
-              userLang,
-            );
-            await this.sendTranslatedText(
-              sender,
-              "Please enter your Name",
-              userLang,
-            );
-            await userStates.set(sender, {
-              ...state,
-              step: "ONBOARDING_NAME",
-            });
+        if (!state.targetPhoneNumber) {
+            const text = "Do you want to continue with the same number or change the number?";
+            const buttons = [
+              { id: "SAME_NUMBER", title: "Same Number" },
+              { id: "CHANGE_NUMBER", title: "Change Number" }
+            ];
+            await this.sendTranslatedInteractiveButtons(sender, text, buttons, userLang);
+            await userStates.set(sender, { ...state, step: "WAITING_FOR_NUMBER_PREFERENCE" });
             return;
-          }
-
-          await this.sendMainMenu(sender, firstName, userLang);
-          await userStates.set(sender, { ...state, step: "MAIN_MENU" });
-          return;
+        } else {
+            await this._triggerCRMLookupAndOnboarding(sender, senderName, state.targetPhoneNumber, state, userLang);
+            return;
         }
       }
 
       // 4. State Machine processing (Text inputs)
+      
+      if (state.step === "WAITING_FOR_NEW_NUMBER" && messageType === "text") {
+        const newNumber = text?.replace(/\D/g, "");
+        if (newNumber && newNumber.length >= 10) {
+          state.targetPhoneNumber = newNumber;
+          await this._triggerCRMLookupAndOnboarding(sender, senderName, newNumber, state, userLang);
+          return;
+        } else {
+          await this.sendTranslatedText(sender, "Invalid number. Please enter a valid 10-digit mobile number.", userLang);
+          return;
+        }
+      }
 
       if (state.step === "ONBOARDING_NAME" && messageType === "text") {
         state.firstName = text!;
