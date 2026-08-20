@@ -108,4 +108,20 @@ export class WhatsAppService {
     };
     return this.sendMessage(payload);
   }
+
+  async sendTemplateMessage(to: string, templateName: string, languageCode: string = 'en', components: any[] = []) {
+    const payload = {
+      messaging_product: 'whatsapp',
+      to: to,
+      type: 'template',
+      template: {
+        name: templateName,
+        language: {
+          code: languageCode,
+        },
+        components: components,
+      },
+    };
+    return this.sendMessage(payload);
+  }
 }
