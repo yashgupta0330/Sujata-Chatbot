@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { prisma } from '../lib/prisma';
+import CampaignForm from '../components/CampaignForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +74,10 @@ export default async function Home() {
               </div>
             </div>
           </div>
+        </div>
+
+        <div className="px-4">
+          <CampaignForm />
         </div>
 
         <footer className="mt-20 text-center text-sm text-gray-500">
