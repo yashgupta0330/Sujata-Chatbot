@@ -82,7 +82,7 @@ export default async function Home() {
 
         <footer className="mt-20 text-center text-sm text-gray-500">
           <p>
-            &copy; {new Date().getFullYear()} Sujata Customer Care. All rights reserved.{' '}
+            &copy; {new Date().getFullYear()} Hindware Customer Care. All rights reserved.{' '}
             <Link href="/privacy-policy" className="text-gray-400 hover:text-white transition-colors">
               Privacy Policy
             </Link>

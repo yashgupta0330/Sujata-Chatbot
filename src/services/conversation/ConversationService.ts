@@ -783,7 +783,7 @@ export class ConversationService {
   }
 
   private async sendMainMenu(sender: string, name: string, lang: string) {
-    const text = `Dear Customer, Welcome to Sujata Customer Care. Kindly choose the option from the given menu that you would like assistance with\n\nType "L" to change language`;
+    const text = `Dear Customer, Welcome to Hindware Customer Care. Kindly choose the option from the given menu that you would like assistance with\n\nType "L" to change language`;
     const buttons = [
       { id: "SERVICE_REQUEST", title: "Service Request" },
       { id: "TRACK_TICKET", title: "Track Ticket" },
