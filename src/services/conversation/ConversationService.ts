@@ -54,6 +54,7 @@ export const userStates = {
 
 
 export interface IncomingData {
+  messageId?: string;
   senderPhoneNumber: string;
   senderName: string;
   messageText?: string | null;
@@ -197,8 +198,12 @@ export class ConversationService {
     expectedLastInteraction: number,
   ) {
     try {
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
+      if (!baseUrl) {
+        return;
+      }
       await qstash.publishJSON({
-        url: `${process.env.NEXT_PUBLIC_BASE_URL}/api/queue/timeout`,
+        url: `${baseUrl}/api/queue/timeout`,
         body: {
           sender,
           expectedLastInteraction
@@ -377,7 +382,9 @@ export class ConversationService {
           state = { step: "IDLE", contactId: state.contactId };
           await userStates.set(sender, state);
         }
-        await this.languageService.changeLanguage(sender);
+        if (isLanguageCommand) {
+          await this.languageService.changeLanguage(sender);
+        }
       }
 
       // Intercept if no language selected

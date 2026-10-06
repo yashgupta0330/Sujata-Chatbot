@@ -16,6 +16,7 @@ export function extractIncomingMessage(payload: WhatsAppWebhookPayload) {
     }
 
     const senderPhoneNumber = message.from;
+    const messageId = message.id;
     
     // Safely extract the sender's profile name from the contacts array
     const contact = value?.contacts?.[0];
@@ -48,6 +49,7 @@ export function extractIncomingMessage(payload: WhatsAppWebhookPayload) {
     }
 
     return {
+      messageId,
       senderPhoneNumber,
       senderName,
       messageText,
